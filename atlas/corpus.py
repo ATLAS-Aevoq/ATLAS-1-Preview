@@ -500,3 +500,145 @@ def reasoning_pairs(rng: random.Random, n: int = 2000) -> Iterator[tuple[str, st
         else:
             # shallow modes answer without written work
             yield q, "<quick>" if r < 0.90 else "<light>", "", answer
+
+
+# ---------------------------------------------------------------------------
+# Discourse-level text
+# ---------------------------------------------------------------------------
+# Word-level corpora teach spelling and local grammar. Passages teach the field
+# to keep a topic alive across sentences: pronouns must resolve, connectives
+# must match the relation, and the final sentence must follow from the middle.
+# These generators are the main source of long-range coherence signal.
+
+TOPICS = [
+    ("the water cycle", "water", "the sun", "evaporation", "clouds and rain"),
+    ("photosynthesis", "plants", "sunlight", "chlorophyll", "sugar and oxygen"),
+    ("volcanoes", "magma", "pressure", "an eruption", "new rock and ash"),
+    ("the tide", "the ocean", "the moon", "gravity", "high and low water"),
+    ("electricity", "charge", "a voltage", "a current", "light and heat"),
+    ("the immune system", "white blood cells", "an infection", "antibodies", "recovery"),
+    ("the printing press", "movable type", "a workshop", "cheap books", "wider literacy"),
+    ("the steam engine", "coal", "steam pressure", "a piston", "faster travel"),
+    ("the internet", "packets", "routers", "a shared protocol", "global communication"),
+    ("a market", "buyers and sellers", "scarcity", "higher prices", "a new balance"),
+    ("a forest", "trees and soil", "rainfall", "dense roots", "clean water downstream"),
+    ("a city", "roads and housing", "population growth", "congestion", "new planning rules"),
+    ("the seasons", "the earth", "its tilted axis", "shifting sunlight", "changing weather"),
+    ("memory", "the hippocampus", "repetition", "stronger connections", "recall that lasts"),
+    ("a bridge", "steel and stone", "load and tension", "a careful design", "a safe crossing"),
+    ("language", "words", "shared use", "gradual change", "new dialects"),
+]
+
+OPENERS = [
+    "It is worth asking how {topic} actually works.",
+    "Most people meet {topic} long before they understand it.",
+    "The story of {topic} begins with something ordinary.",
+    "To understand {topic}, start with the simplest part.",
+]
+
+SECOND = [
+    "{a} sets the process in motion.",
+    "Everything here depends on {a}.",
+    "The first ingredient is {a}, and it is easy to overlook.",
+    "Without {a} nothing else in the system would happen.",
+]
+
+THIRD = [
+    "That leads to {b}, which is where the change becomes visible.",
+    "What follows is {b}, and it is not a small effect.",
+    "The result is {b}, produced again and again.",
+    "From there the process produces {b}.",
+]
+
+FOURTH = [
+    "Because of {b}, {c} follows naturally.",
+    "This is why {c} appears whenever the conditions are right.",
+    "The consequence is {c}, and it shapes everything downstream.",
+    "In turn, {c} changes what happens next.",
+]
+
+FIFTH = [
+    "Put together, the sequence explains why {d} matters so much.",
+    "The whole chain ends in {d}, which is the part we notice.",
+    "So the pattern is consistent: cause, effect, and then {d}.",
+    "Understanding {d} is really understanding the steps before it.",
+]
+
+CONNECT = ["", "In practice, ", "Over time, ", "As a result, ", "More precisely, "]
+
+
+def passage(rng: random.Random) -> str:
+    """A coherent multi-sentence paragraph about one topic."""
+    topic, a, b, c, d = rng.choice(TOPICS)
+    kw = {"topic": topic, "a": a, "b": b, "c": c, "d": d}
+    parts = [rng.choice(OPENERS).format(**kw)]
+    parts.append(rng.choice(SECOND).format(**kw))
+    parts.append(rng.choice(THIRD).format(**kw))
+    parts.append(rng.choice(FOURTH).format(**kw))
+    if rng.random() < 0.7:
+        parts.append(rng.choice(FIFTH).format(**kw))
+    if rng.random() < 0.4:
+        parts.insert(rng.randrange(1, len(parts)),
+                     f"{rng.choice(['The key point', 'The important detail', 'What matters here'])} "
+                     f"is that {a} and {b} are connected, not separate.")
+    text = ""
+    for i, p in enumerate(parts):
+        if i == 0:
+            text = p
+            continue
+        prefix = rng.choice(CONNECT)
+        text += " " + prefix + (p[0].lower() + p[1:] if prefix else p)
+    return text.rstrip() + ("." if not text.endswith(".") else "")
+
+
+def explanation(rng: random.Random) -> str:
+    """A why/how explanation with a because-clause and a caveat."""
+    topic, a, b, c, d = rng.choice(TOPICS)
+    q = rng.choice([f"Why does {topic} matter?", f"How does {topic} work?",
+                    f"What causes {b} in {topic}?", f"Explain {topic} briefly."])
+    kw = {"topic": topic, "a": a, "b": b, "c": c, "d": d}
+    body = (f"{q} The short answer is that {a} drives the process. "
+            f"{rng.choice(THIRD).format(**kw)} {rng.choice(FOURTH).format(**kw)} "
+            f"{rng.choice(FIFTH).format(**kw)}")
+    if rng.random() < 0.5:
+        body += f" One caveat: {a} only behaves this way when nothing else interferes."
+    return body
+
+
+def howto(rng: random.Random) -> str:
+    """Ordered instructions, which teach sequence and step tracking."""
+    task, steps = rng.choice([
+        ("make bread", ["weigh the flour", "add water and yeast", "knead for ten minutes",
+                        "let it rise", "bake until the crust is dark"]),
+        ("boil an egg", ["fill a pan with water", "bring it to a simmer",
+                         "lower the egg in gently", "wait six minutes", "cool it at once"]),
+        ("plant a seed", ["choose a sunny spot", "loosen the soil", "sow two seeds",
+                          "water lightly", "wait for the first shoot"]),
+        ("write a summary", ["read the whole text", "note the main claim",
+                             "list the supporting points", "cut everything repeated",
+                             "tighten the first sentence"]),
+        ("debug a program", ["reproduce the failure", "read the error message",
+                             "narrow the cause", "change one thing", "test again"]),
+    ])
+    n = len(steps)
+    lines = [f"Here is how to {task}."]
+    for i, s in enumerate(steps):
+        if i == 0:
+            lines.append(f"First, {s}.")
+        elif i == n - 1:
+            lines.append(f"Finally, {s}.")
+        else:
+            lines.append(f"{rng.choice(['Then', 'Next', 'After that'])}, {s}.")
+    return " ".join(lines)
+
+
+def compare_passage(rng: random.Random) -> str:
+    """Two-sided comparison, which is where naive models usually drift."""
+    x, y = rng.sample(["a river", "a lake", "a bicycle", "a train", "a solar panel",
+                       "a battery", "a forest", "a city", "a book", "a map"], 2)
+    axis = rng.choice(["cost", "speed", "flexibility", "reliability", "scale"])
+    return (f"{x.capitalize()} and {y} differ mainly in {axis}. "
+            f"{x.capitalize()} is usually better when the priority is {axis}, "
+            f"while {y} wins when conditions change often. "
+            f"Neither is simply better: the right choice depends on what you need, "
+            f"and on how much you are willing to spend.")

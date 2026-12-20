@@ -48,15 +48,24 @@ def pretrain_documents(rng: random.Random, n_synth: int = 120_000) -> Iterator[s
         yield s
     for _ in range(n_synth):
         r = rng.random()
-        if r < 0.30:
+        if r < 0.22:
+            # discourse-level prose is the main source of long-range coherence
+            yield corpus.passage(rng)
+        elif r < 0.34:
             yield corpus.arithmetic(rng)
-        elif r < 0.45:
+        elif r < 0.44:
             yield corpus.word_problem(rng)
-        elif r < 0.55:
+        elif r < 0.50:
             yield corpus.syllogism(rng)
-        elif r < 0.62:
+        elif r < 0.55:
             yield corpus.logic_puzzle(rng)
-        elif r < 0.92:
+        elif r < 0.62:
+            yield corpus.explanation(rng)
+        elif r < 0.67:
+            yield corpus.howto(rng)
+        elif r < 0.71:
+            yield corpus.compare_passage(rng)
+        elif r < 0.93:
             yield corpus.narrative(rng)
         else:
             yield rng.choice(corpus.STORIES)
@@ -82,6 +91,21 @@ def sft_examples(rng: random.Random) -> Iterator[tuple[str, str, str, str]]:
     for _ in range(300):
         yield "Do some arithmetic for me please.", "<quick>", "", corpus.arithmetic(rng)
         yield "Solve this logic puzzle.", "<high>", "", corpus.logic_puzzle(rng)
+    # explanatory answers: question first, then a connected explanation
+    for _ in range(900):
+        ex = corpus.explanation(rng)
+        head, _, tail = ex.partition("? ")
+        if tail:
+            yield head + "?", "<moderate>", "", tail
+    for _ in range(400):
+        h = corpus.howto(rng)
+        head, _, tail = h.partition(". ")
+        if tail:
+            yield head + ".", "<light>", "", tail
+    for _ in range(300):
+        c = corpus.compare_passage(rng)
+        yield "Compare two things for me.", "<moderate>", "", c
+
     # mode-conditioned reasoning traces
     yield from corpus.reasoning_pairs(rng, 4000)
 
@@ -185,7 +209,17 @@ def build(
     _log("training tokenizer")
     tok_path = out / "tokenizer.json"
     if not tok_path.exists():
-        sample = docs[:: max(1, len(docs) // 4000)]
+        # sample by byte budget, not by document count: a count-based sample of
+        # a large corpus sees only a sliver of its surface forms and the BPE
+        # merges run out long before the requested vocabulary is reached
+        stride = max(1, len(docs) // 40_000)
+        sample, seen_chars, budget_chars = [], 0, 12_000_000
+        for d in docs[::stride]:
+            sample.append(d)
+            seen_chars += len(d)
+            if seen_chars >= budget_chars:
+                break
+        _log(f"tokenizer sample {len(sample)} documents, {seen_chars/1e6:.1f} MB")
         train_tokenizer(iter(sample), vocab_size=vocab_size, out_path=tok_path)
     tok = AtlasTokenizer.load(tok_path)
     _log(f"tokenizer vocab {tok.vocab_size}")

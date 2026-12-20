@@ -32,6 +32,9 @@ from .tokenizer import AtlasTokenizer
 
 STAGE_SPLIT = {"pretrain": "pretrain", "sft": "sft", "finetune": "sft"}
 STAGE_LR = {"pretrain": 6e-4, "sft": 2e-4, "finetune": 6e-5}
+# optional global multiplier for experiments (env ATLAS_LR_SCALE)
+_LR_SCALE = float(os.environ.get("ATLAS_LR_SCALE", "1.0"))
+STAGE_LR = {k: v * _LR_SCALE for k, v in STAGE_LR.items()}
 
 
 def log(msg: str) -> None:
@@ -71,10 +74,10 @@ def set_seed(seed: int) -> None:
 
 
 @torch.no_grad()
-def evaluate(model: AtlasModel, x, w, *, batches: int, batch_size: int, seed: int = 0) -> float:
+def evaluate(model: AtlasModel, x, w, *, batches: int, batch_size: int, seed: int = 0) -> tuple[float, float]:
     model.eval()
     rng = np.random.default_rng(seed)
-    tot, n = 0.0, 0
+    tot, n, correct, seen = 0.0, 0, 0, 0
     for _ in range(batches):
         idx = rng.integers(0, len(x), size=batch_size)
         tb = torch.from_numpy(np.asarray(x[idx])).long()
@@ -85,9 +88,13 @@ def evaluate(model: AtlasModel, x, w, *, batches: int, batch_size: int, seed: in
         ).view(tb.shape[0], -1)
         ww = wb[:, 1:].float()
         tot += float((ce * ww).sum() / ww.sum().clamp(min=1e-6))
+        pred = out["logits"].argmax(-1)
+        hit = (pred == tb[:, 1:]).float() * ww
+        correct += float(hit.sum())
+        seen += float(ww.sum())
         n += 1
     model.train()
-    return tot / max(1, n)
+    return tot / max(1, n), correct / max(seen, 1e-6)
 
 
 def build_model(data_dir: Path, preset: str, seed: int) -> tuple[AtlasModel, AtlasTokenizer]:
@@ -105,6 +112,8 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", default="data")
     ap.add_argument("--out", default="runs/main")
+    ap.add_argument("--init-from", default=None,
+                    help="checkpoint to warm-start the first stage from (cross-job training)")
     ap.add_argument("--preset", default="tiny")
     ap.add_argument("--plan", default="pretrain:0.65,sft:0.25,finetune:0.10")
     ap.add_argument("--minutes", type=float, default=40.0)
@@ -150,6 +159,16 @@ def main() -> None:
     export_dir = Path(args.export_dir) if args.export_dir else out / "export"
     log_path = out / f"log_rank{rank}.jsonl"
     t_start = time.time()
+
+    if args.init_from:
+        src = Path(args.init_from)
+        if src.exists():
+            ck = torch.load(src, map_location="cpu", weights_only=False)
+            restore_weights(raw_model, ck["model"], log)
+            log(f"[train] warm-started from {src.name} "
+                f"(step {ck.get('step', '?')}, tokens {ck.get('tokens', '?')})")
+        else:
+            log(f"[train] init checkpoint {src} missing, starting from initialisation")
 
     for si, (stage, share) in enumerate(stages):
         stage_minutes = args.minutes * share / total_share
@@ -251,16 +270,16 @@ def main() -> None:
 
             if is_main() and (time.time() - last_export) > args.export_every_minutes * 60 and step > 20:
                 last_export = time.time()
-                vl = evaluate(raw_model, vx, vw, batches=4, batch_size=args.batch_size)
+                vl, vacc = evaluate(raw_model, vx, vw, batches=4, batch_size=args.batch_size)
                 meta = {"stage": stage, "step": step, "tokens": int(tokens_seen),
                         "val_loss": round(vl, 4), "val_ppl": round(math.exp(min(vl, 20)), 2),
-                        "updated": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                        "val_acc": round(vacc, 4), "updated": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                         "training": True}
                 info = export_model(raw_model, tok, export_dir, meta)
                 log(f"[train] exported checkpoint step={step} val_loss={vl:.4f} "
                     f"({info['params']/1e6:.2f}M params, {info['bytes']/1e6:.1f} MB)")
 
-        vl = evaluate(raw_model, vx, vw, batches=8, batch_size=args.batch_size)
+        vl, vacc = evaluate(raw_model, vx, vw, batches=8, batch_size=args.batch_size)
         if is_main():
             torch.save({"model": raw_model.state_dict(), "opt": opt.state_dict(),
                         "step": step, "tokens": tokens_seen, "stage": stage}, ck_path)
@@ -270,6 +289,7 @@ def main() -> None:
                     "training": True, "stage_minutes": round(stage_minutes, 1)}
             info = export_model(raw_model, tok, export_dir, meta)
             summary = {"stage": stage, "step": step, "val_loss": round(vl, 4),
+                       "val_acc": round(vacc, 4),
                        "minutes": round((time.time() - t_stage) / 60, 1),
                        "tokens": int(tokens_seen), "params": info["params"]}
             log(f"[train] stage done {json.dumps(summary)}")

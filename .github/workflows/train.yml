@@ -3,17 +3,20 @@ name: train
 on:
   workflow_dispatch:
     inputs:
-      minutes:
-        description: "Wall-clock training budget in minutes"
+      pretrain_minutes:
+        description: "Pretraining budget per runner (minutes)"
+        default: "330"
+      sft_minutes:
+        description: "Supervised stage budget (minutes)"
         default: "180"
-      plan:
-        description: "Stage plan, e.g. pretrain:0.65,sft:0.25,finetune:0.10"
-        default: "pretrain:0.65,sft:0.25,finetune:0.10"
+      finetune_minutes:
+        description: "Fine-tuning stage budget (minutes)"
+        default: "60"
       workers:
-        description: "DDP worker processes (capped at available CPU cores)"
+        description: "DDP worker processes (capped at available cores)"
         default: "10"
   schedule:
-    - cron: "0 */6 * * *"
+    - cron: "0 3 * * *"
   push:
     branches: [main]
     paths:
@@ -29,8 +32,11 @@ permissions:
   pages: write
   id-token: write
 
+env:
+  DATA_KEY: atlas-data-v6
+
 jobs:
-  train:
+  pretrain:
     runs-on: ubuntu-latest
     timeout-minutes: 355
     env:
@@ -38,86 +44,217 @@ jobs:
       MKL_NUM_THREADS: "1"
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-          cache: pip
-
       - name: Install CPU torch
-        run: pip install --index-url https://download.pytorch.org/whl/cpu torch==2.4.1
-
+        run: pip install --index-url https://download.pytorch.org/whl/cpu torch
       - name: Install deps
-        run: pip install -r requirements.txt
-
+        run: pip install numpy
       - name: Cache corpus
         uses: actions/cache@v4
         with:
           path: data
-          key: atlas-data-v4
-
+          key: ${{ env.DATA_KEY }}
       - name: Build corpus
         run: |
           if [ ! -f data/meta.json ]; then
-            python -m atlas.data --out data --max-tokens 12000000               --vocab-size 4096 --synth-docs 240000
+            python -m atlas.data --out data --max-tokens 36000000 \
+              --vocab-size 8192 --synth-docs 600000
           fi
           cat data/meta.json
-
-      - name: Restore checkpoint
+      - name: Restore previous checkpoint
         uses: actions/cache/restore@v4
         with:
-          path: |
-            runs/main
-            docs/model
+          path: runs/main
           key: atlas-ckpt-${{ github.run_id }}
-          restore-keys: |
-            atlas-ckpt-
-
-      - name: Train
+          restore-keys: atlas-ckpt-
+      - name: Train pretrain
         env:
-          MINUTES: ${{ inputs.minutes || '180' }}
-          PLAN: ${{ inputs.plan || 'pretrain:0.65,sft:0.25,finetune:0.10' }}
+          MINUTES: ${{ inputs.pretrain_minutes || '330' }}
           WORKERS: ${{ inputs.workers || '10' }}
         run: |
           CORES=$(nproc)
           if [ "$WORKERS" -gt "$CORES" ]; then
-            echo "requested $WORKERS workers, runner has $CORES cores: capping"
+            echo "requested $WORKERS workers, runner reports $CORES cores: capping"
             WORKERS=$CORES
           fi
-          echo "training with $WORKERS workers on $CORES cores"
+          echo "pretraining for $MINUTES min with $WORKERS workers on $CORES cores"
           torchrun --nproc_per_node="$WORKERS" --master_port=29511 \
             -m atlas.train --data data --out runs/main \
-            --minutes "$MINUTES" --plan "$PLAN" \
-            --export-dir docs/model --export-every-minutes 8 \
-            --batch-size 8
-
-      - name: Evaluate
-        run: python -m atlas.evaluate --data data --runs runs/main --out docs/eval/report.json --samples docs/eval/samples.txt || true
-
-      - name: Show report
-        run: cat docs/eval/report.json || true
-
-      - name: Save checkpoint
+            --minutes "$MINUTES" --plan pretrain:1.0 \
+            --export-dir docs/model --export-every-minutes 10 \
+            --batch-size 16 2>&1 | tee train.log
+          test -f runs/main/ckpt_pretrain.pt || { echo "pretrain produced no checkpoint"; exit 1; }
+      - name: Save checkpoint cache
         if: always()
         uses: actions/cache/save@v4
         with:
-          path: |
-            runs/main
-            docs/model
+          path: runs/main
           key: atlas-ckpt-${{ github.run_id }}
-
-      - name: Upload run logs
+      - name: Upload checkpoint
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: atlas-run-${{ github.run_id }}
+          name: ckpt-pretrain
           path: |
-            runs/main/*.jsonl
-            docs/eval/
-          if-no-files-found: ignore
+            runs/main/ckpt_pretrain.pt
+            runs/main/log_rank0.jsonl
+            runs/main/stages.jsonl
+            train.log
+          if-no-files-found: warn
 
-      - name: Commit weights
+  sft:
+    needs: pretrain
+    runs-on: ubuntu-latest
+    timeout-minutes: 250
+    env:
+      OMP_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install CPU torch
+        run: pip install --index-url https://download.pytorch.org/whl/cpu torch
+      - name: Install deps
+        run: pip install numpy
+      - name: Cache corpus
+        uses: actions/cache@v4
+        with:
+          path: data
+          key: ${{ env.DATA_KEY }}
+      - name: Build corpus
+        run: |
+          if [ ! -f data/meta.json ]; then
+            python -m atlas.data --out data --max-tokens 36000000 \
+              --vocab-size 8192 --synth-docs 600000
+          fi
+      - name: Fetch pretrained weights
+        uses: actions/download-artifact@v4
+        with:
+          name: ckpt-pretrain
+          path: prev
+      - name: Train sft
+        env:
+          MINUTES: ${{ inputs.sft_minutes || '180' }}
+          WORKERS: ${{ inputs.workers || '10' }}
+        run: |
+          CORES=$(nproc)
+          if [ "$WORKERS" -gt "$CORES" ]; then WORKERS=$CORES; fi
+          echo "supervised stage for $MINUTES min with $WORKERS workers on $CORES cores"
+          torchrun --nproc_per_node="$WORKERS" --master_port=29511 \
+            -m atlas.train --data data --out runs/main \
+            --minutes "$MINUTES" --plan sft:1.0 \
+            --init-from prev/runs/main/ckpt_pretrain.pt \
+            --export-dir docs/model --export-every-minutes 10 \
+            --batch-size 16 2>&1 | tee train.log
+      - name: Upload checkpoint
         if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ckpt-sft
+          path: |
+            runs/main/ckpt_sft.pt
+            train.log
+          if-no-files-found: warn
+
+  finetune:
+    needs: sft
+    runs-on: ubuntu-latest
+    timeout-minutes: 130
+    env:
+      OMP_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install CPU torch
+        run: pip install --index-url https://download.pytorch.org/whl/cpu torch
+      - name: Install deps
+        run: pip install numpy
+      - name: Cache corpus
+        uses: actions/cache@v4
+        with:
+          path: data
+          key: ${{ env.DATA_KEY }}
+      - name: Build corpus
+        run: |
+          if [ ! -f data/meta.json ]; then
+            python -m atlas.data --out data --max-tokens 36000000 \
+              --vocab-size 8192 --synth-docs 600000
+          fi
+      - name: Fetch supervised weights
+        uses: actions/download-artifact@v4
+        with:
+          name: ckpt-sft
+          path: prev
+      - name: Train finetune
+        env:
+          MINUTES: ${{ inputs.finetune_minutes || '60' }}
+          WORKERS: ${{ inputs.workers || '10' }}
+        run: |
+          CORES=$(nproc)
+          if [ "$WORKERS" -gt "$CORES" ]; then WORKERS=$CORES; fi
+          echo "fine-tuning for $MINUTES min with $WORKERS workers on $CORES cores"
+          torchrun --nproc_per_node="$WORKERS" --master_port=29511 \
+            -m atlas.train --data data --out runs/main \
+            --minutes "$MINUTES" --plan finetune:1.0 \
+            --init-from prev/runs/main/ckpt_sft.pt \
+            --export-dir docs/model --export-every-minutes 5 \
+            --batch-size 16 2>&1 | tee train.log
+      - name: Upload checkpoint
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ckpt-finetune
+          path: |
+            runs/main/ckpt_finetune.pt
+            docs/model
+            train.log
+          if-no-files-found: warn
+
+  publish:
+    needs: finetune
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install CPU torch
+        run: pip install --index-url https://download.pytorch.org/whl/cpu torch
+      - name: Install deps
+        run: pip install numpy
+      - name: Cache corpus
+        uses: actions/cache@v4
+        with:
+          path: data
+          key: ${{ env.DATA_KEY }}
+      - name: Build corpus
+        run: |
+          if [ ! -f data/meta.json ]; then
+            python -m atlas.data --out data --max-tokens 36000000 \
+              --vocab-size 8192 --synth-docs 600000
+          fi
+      - name: Fetch trained field
+        uses: actions/download-artifact@v4
+        with:
+          name: ckpt-finetune
+          path: work
+      - name: Evaluate
+        run: |
+          mkdir -p runs/main docs/eval
+          cp work/runs/main/ckpt_finetune.pt runs/main/ 2>/dev/null || true
+          cp -r work/docs/model docs/model 2>/dev/null || true
+          python -m atlas.evaluate --data data --runs runs/main \
+            --out docs/eval/report.json --samples docs/eval/samples.txt || true
+          cat docs/eval/samples.txt 2>/dev/null | head -30
+      - name: Commit weights
         run: |
           mkdir -p /tmp/keep
           cp -r docs/model /tmp/keep/model 2>/dev/null || true
@@ -131,11 +268,9 @@ jobs:
           if [ -d /tmp/keep/eval ]; then cp -r /tmp/keep/eval docs/eval; fi
           git add -Af docs/model
           if [ -d docs/eval ]; then git add -Af docs/eval; fi
-          if git diff --cached --quiet; then
-            echo "no weight changes"
-            exit 0
-          fi
-          git commit -m "train: refresh exported field weights [skip ci]"
+          if git diff --cached --quiet; then echo "no weight changes"; exit 0; fi
+          git commit -m "train: publish field weights after staged run [skip ci]" \
+            -m "Co-authored-by: Perplexity <noreply@perplexity.ai>"
           for attempt in 1 2 3; do
             if git push origin main; then exit 0; fi
             git fetch origin main
@@ -143,10 +278,23 @@ jobs:
             sleep 5
           done
           echo "could not push weights"
+      - name: Upload published bundle
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: published
+          path: |
+            docs/model
+            docs/eval
+          if-no-files-found: warn
 
   deploy-pages:
-    needs: train
+    needs: publish
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+      contents: read
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
