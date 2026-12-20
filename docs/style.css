@@ -184,3 +184,27 @@ footer {
   border-top: 1px solid var(--line); margin-top: 8px;
 }
 footer span:first-child { max-width: 70ch; }
+
+.thought {
+  border-left: 2px solid rgba(125, 211, 252, 0.35);
+  margin: 0 0 10px 0;
+  padding: 2px 0 2px 10px;
+  opacity: 0.78;
+  font-size: 0.92em;
+}
+.thought-lab {
+  font: 600 10px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  opacity: 0.6;
+  margin-bottom: 2px;
+}
+.thought p { margin: 0; white-space: pre-wrap; }
+select {
+  background: #0b1220;
+  color: inherit;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  border-radius: 6px;
+  padding: 3px 6px;
+  font: inherit;
+}

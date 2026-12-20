@@ -24,11 +24,12 @@ from .model import AtlasModel
 from .tokenizer import AtlasTokenizer
 
 PROBES = [
-    ("<bos><user>What is the capital of France?<end><assistant>", 40),
-    ("<bos><user>If all birds can fly and a robin is a bird, can a robin fly?<end><assistant>", 48),
-    ("<bos><user>Write a short poem about the ocean.<end><assistant>", 48),
-    ("<bos><user>Explain in one sentence why the sky is blue.<end><assistant>", 48),
-    ("<bos><user>Complete the sequence: 2, 4, 8, 16,<end><assistant>", 24),
+    ("<bos><user>What is the capital of France?<end><assistant><quick>", 24),
+    ("<bos><user>What is 17 + 25 + 8?<end><assistant><high>", 40),
+    ("<bos><user>Which is larger, 6 * 7 or 5 + 36?<end><assistant><max>", 48),
+    ("<bos><user>Mia has 12 apples, buys 8 more, then gives 5 away. How many does Mia have now?<end><assistant><high>", 64),
+    ("<bos><user>Write a short poem about the ocean.<end><assistant><light>", 56),
+    ("<bos><user>Why is the sky blue?<end><assistant><moderate>", 56),
 ]
 
 
@@ -84,7 +85,7 @@ def sample(model: AtlasModel, tok: AtlasTokenizer, prompt: str, max_new: int,
         probs = torch.softmax(logits, dim=-1)
         nxt = int(torch.multinomial(probs, 1, generator=g))
         cur.append(nxt)
-        if nxt < tok.bpe.n_special and nxt != tok.bpe.specials.index("<bos>"):
+        if nxt in (tok.end_id, tok.eos_id, tok.pad_id):
             break
     return tok.decode(cur)[len(tok.decode(ids)):]
 

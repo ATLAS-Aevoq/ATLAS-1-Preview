@@ -97,7 +97,7 @@
 
   const yieldFrame = () => new Promise((r) => setTimeout(r, 0));
 
-  function buildPrompt(userText) {
+  function buildPrompt(userText, think) {
     const tok = engine.tok;
     const turns = history.concat([{ role: "user", text: userText }]);
     let ids = [tok.bos];
@@ -107,6 +107,8 @@
       ids.push(tok.end);
     }
     ids.push(tok.assistant);
+    ids.push(tok.specials[$("mode").value] ?? tok.modeIds?.moderate ?? 0);
+    if (think) ids.push(tok.specials[" thinking"]);
     const limit = Math.min(engine.maxSeq - 8, 176);
     if (ids.length > limit) ids = [tok.bos].concat(ids.slice(ids.length - limit + 1));
     return ids;
@@ -117,7 +119,9 @@
     busy = true;
     sendEl.disabled = true;
     const t0 = performance.now();
-    const promptIds = buildPrompt(userText);
+    const modeValue = $("mode").value;
+    const deep = modeValue === "<high>" || modeValue === "<max>";
+    const promptIds = buildPrompt(userText, deep);
     const node = addMessage("assistant", "", { label: "field", caret: true });
     node.p.textContent = "";
     const caret = node.body.querySelector(".caret");
@@ -166,6 +170,7 @@
 
     // ---- bidirectional self-correction ------------------------------------
     let revised = 0;
+    let finalIds = produced;
     if ($("revise").checked && produced.length > 3) {
       const noteEl = metaLine(node, "re-reading the field to repair weak tokens…");
       await yieldFrame();
@@ -175,8 +180,30 @@
       for (let i = 0; i < Math.min(before.length, reply.length); i++) if (before[i] !== reply[i]) revised++;
       node.p.textContent = engine.tok.decode(reply);
       lastReplyTokens = reply;
+      finalIds = reply;
       if (revised > 0) noteEl.textContent = `self-correction repaired ${revised} token${revised > 1 ? "s" : ""}`;
       else noteEl.remove();
+    }
+
+    // ---- split reasoning trace from the answer ----------------------------
+    const tokRef = engine.tok;
+    const closeId = tokRef.specials["</think>"];
+    const openId = tokRef.specials[" thinking"];
+    const closeAt = finalIds.indexOf(closeId);
+    if (closeAt > 0) {
+      const thoughtIds = finalIds.slice(0, closeAt).filter((id) => id !== openId);
+      const answerIds = finalIds.slice(closeAt + 1);
+      const box = document.createElement("div");
+      box.className = "thought";
+      const lab = document.createElement("div");
+      lab.className = "thought-lab";
+      lab.textContent = "reasoning";
+      const tp = document.createElement("p");
+      tp.textContent = tokRef.decode(thoughtIds).trim() || "(the field thought nothing)";
+      box.appendChild(lab);
+      box.appendChild(tp);
+      node.body.insertBefore(box, node.p);
+      node.p.textContent = tokRef.decode(answerIds);
     }
 
     caret.remove();

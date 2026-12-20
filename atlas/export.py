@@ -52,7 +52,8 @@ def iter_tensors(model: AtlasModel) -> Iterable[tuple[str, torch.Tensor]]:
         for r, t in enumerate(blk.region_out):
             yield p + f"region_out.{r}", t
         yield p + "w_region", blk.w_region
-        yield p + "eta_raw", blk.eta_raw
+        yield p + "w_eta", blk.w_eta
+        yield p + "b_eta", blk.b_eta
         yield p + "w1", blk.w1
         yield p + "w2", blk.w2
 

@@ -163,6 +163,13 @@ def main() -> None:
         last_export = 0.0
         log_every = max(1, args.log_every)
         run_metrics = []
+        # adaptive controller: the step size responds to the loss surface
+        # instead of following a fixed schedule alone
+        ema_loss: float | None = None
+        best_ema = float("inf")
+        stagnant = 0
+        lr_mult = 1.0
+        ema_gnorm: float | None = None
         while True:
             now = time.time()
             elapsed = now - t_stage
@@ -171,7 +178,7 @@ def main() -> None:
             frac = min(1.0, elapsed / max(budget, 1e-6))
             # warmup + cosine decay over the stage budget
             warm = min(1.0, step / 60.0)
-            lr = STAGE_LR[stage] * warm * (0.05 + 0.95 * 0.5 * (1 + math.cos(math.pi * frac)))
+            lr = STAGE_LR[stage] * warm * (0.05 + 0.95 * 0.5 * (1 + math.cos(math.pi * frac))) * lr_mult
             for g in opt.param_groups:
                 g["lr"] = lr
 
@@ -182,14 +189,29 @@ def main() -> None:
             loss, stats = atlas_loss(train_model, tb, wb, gen, p_denoise=0.35 if stage != "finetune" else 0.5)
             opt.zero_grad(set_to_none=True)
             loss.backward()
-            torch.nn.utils.clip_grad_norm_(raw_model.parameters(), 1.0)
+            # adaptive clipping: the ceiling follows the recent gradient scale
+            max_norm = 1.0 if ema_gnorm is None else min(5.0, max(0.5, 1.5 * ema_gnorm))
+            gnorm = float(torch.nn.utils.clip_grad_norm_(raw_model.parameters(), max_norm))
+            ema_gnorm = gnorm if ema_gnorm is None else 0.9 * ema_gnorm + 0.1 * gnorm
             opt.step()
             step += 1
+
+            # plateau detection drives the learning-rate multiplier
+            lv = float(loss.detach())
+            ema_loss = lv if ema_loss is None else 0.97 * ema_loss + 0.03 * lv
+            if ema_loss < best_ema - 1e-4:
+                best_ema, stagnant = ema_loss, 0
+            else:
+                stagnant += 1
+                if stagnant >= 80:
+                    lr_mult = max(0.3, lr_mult * 0.8)
+                    stagnant = 0
             tokens_seen += tb.numel() * world
 
             if step % log_every == 0:
                 rec = {"t": round(time.time() - t_start, 1), "stage": stage, "step": step,
-                       "lr": round(lr, 6), "tok": int(tokens_seen), **{k: round(v, 4) for k, v in stats.items()},
+                       "lr": round(lr, 6), "lrm": round(lr_mult, 3), "gn": round(ema_gnorm or 0, 3),
+                       "tok": int(tokens_seen), **{k: round(v, 4) for k, v in stats.items()},
                        "tok_s": round(tokens_seen / max(elapsed, 1e-6))}
                 run_metrics.append(rec)
                 if is_main():

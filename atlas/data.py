@@ -62,16 +62,35 @@ def pretrain_documents(rng: random.Random, n_synth: int = 120_000) -> Iterator[s
             yield rng.choice(corpus.STORIES)
 
 
-def sft_examples(rng: random.Random) -> Iterator[tuple[str, str]]:
-    yield from corpus.qa_pairs(rng)
-    yield from corpus.chat_pairs(rng)
+def sft_examples(rng: random.Random) -> Iterator[tuple[str, str, str, str]]:
+    """Yield (question, mode token, thought, answer).
+
+    Plain instruction pairs are answered in the shallow modes, because there is
+    no work to show. Reasoning items arrive with a real trace and their own
+    mode, so the field learns to condition the presence of thinking on the mode
+    particle.
+    """
+    shallow = ["<quick>", "<light>", "<moderate>"]
+    for q, a in corpus.qa_pairs(rng):
+        yield q, rng.choice(shallow), "", a
+    for q, a in corpus.chat_pairs(rng):
+        yield q, rng.choice(shallow), "", a
     for s in rng.sample(list(corpus.STORIES), 6):
-        yield ("Write a short story.", s)
+        yield "Write a short story.", "<light>", "", s
     for p in corpus.POEMS:
-        yield ("Write a short poem.", p)
+        yield "Write a short poem.", "<light>", "", p
     for _ in range(300):
-        yield ("Do some arithmetic for me please.", corpus.arithmetic(rng))
-        yield ("Solve this logic puzzle.", corpus.logic_puzzle(rng))
+        yield "Do some arithmetic for me please.", "<quick>", "", corpus.arithmetic(rng)
+        yield "Solve this logic puzzle.", "<high>", "", corpus.logic_puzzle(rng)
+    # mode-conditioned reasoning traces
+    yield from corpus.reasoning_pairs(rng, 4000)
+
+    # the same question answered at different depth, so the mode particle is
+    # the only thing that changes
+    for _ in range(120):
+        q, thought, answer = corpus._two_step_arithmetic(rng)
+        yield q, "<quick>", "", answer
+        yield q, "<max>", thought, answer
 
 
 # ---------------------------------------------------------------------------
@@ -114,8 +133,10 @@ def _encode_all(tok: AtlasTokenizer, texts: Iterable[str], weights: int = 1) -> 
             yield (ids + [tok.eos_id], [weights] * (len(ids) + 1))
 
 
-def _encode_chat(tok: AtlasTokenizer, pairs: Iterable[tuple[str, str]]) -> Iterator[tuple[list[int], list[int]]]:
-    for q, a in pairs:
+def _encode_chat(tok: AtlasTokenizer,
+                 pairs: Iterable[tuple[str, str, str, str]]) -> Iterator[tuple[list[int], list[int]]]:
+    """Encode one turn: <user>q<end><assistant><mode>[ thinkingtrace</think>]a<end>."""
+    for q, mode, thought, a in pairs:
         ids = [tok.bos_id, tok.user_id]
         w = [0, 0]
         qi = tok.encode(q)
@@ -123,6 +144,12 @@ def _encode_chat(tok: AtlasTokenizer, pairs: Iterable[tuple[str, str]]) -> Itera
         w += [0] * (len(qi) + 1)
         ids += [tok.assistant_id]
         w += [0]
+        ids += [tok.mode_ids[mode]]
+        w += [0]                      # the mode is given, never predicted
+        if thought:
+            ti = tok.encode(thought)
+            ids += [tok.think_open_id] + ti + [tok.think_close_id]
+            w += [1] * (len(ti) + 2)
         ai = tok.encode(a)
         ids += ai + [tok.end_id]
         w += [1] * (len(ai) + 1)

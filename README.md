@@ -17,7 +17,9 @@ prompt particles ──▶ field relaxation ──▶ mass readout ──▶ nex
 
 - **Live demo**: the chat page in `docs/` runs the model entirely in your browser. No server, no API, no keys.
 - **Weights**: refreshed by GitHub Actions, committed to `docs/model/`, served by GitHub Pages.
-- **Training**: `torchrun` over 4 CPU workers, staged pretraining → supervised → fine-tuning.
+- **Training**: `torchrun` over multiple CPU workers, staged pretraining → supervised → fine-tuning.
+- **Thinking modes**: quick, light, moderate, high and max. The two heaviest modes write a reasoning trace before the answer.
+- **Self-tuning**: every particle carries its own relaxation rate, and the optimiser adapts its own learning rate and gradient clip during training.
 
 ## The idea in one paragraph
 
@@ -73,6 +75,23 @@ Training is a curriculum over one field, not three separate models:
 Each stage resumes from the previous stage's checkpoint, so a training budget can be
 spread across many short CI jobs. The workflow restores from the Actions cache, trains for
 the requested number of minutes, exports, commits the weights and redeploys the page.
+
+## Thinking modes
+
+Each reply is conditioned on a mode token, so the field learns one generative distribution
+with different depths of deliberation rather than several separate models:
+
+| Mode | Behaviour |
+| --- | --- |
+| `quick` | answer immediately, no deliberation |
+| `light` | one short pass, minimal reasoning |
+| `moderate` | the field decides how much internal structure to spend |
+| `high` | must write a reasoning trace inside ` thinking ... </think>` before answering |
+| `max` | same, with the longest trace budget |
+
+Because the trace is produced by the same field and then re-read bidirectionally before the
+answer is finalised, the model can correct its own intermediate steps. In the browser the
+trace is shown in a collapsed reasoning box above the answer.
 
 ## Self-correction
 

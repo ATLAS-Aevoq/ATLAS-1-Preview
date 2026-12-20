@@ -506,9 +506,25 @@
 
       const delta = tmp.delta;
       matvec(feat, 0, t[p + "w_delta"], 0, 5 * d + S + 3, 2 * d + 1 + S, delta, 0);
-      const eta = t[p + "eta_raw"];
-      const e0 = sigmoid(eta[0]), e1 = sigmoid(eta[1]);
-      const e2 = sigmoid(eta[2]), e3 = sigmoid(eta[3]);
+      // adaptive step sizes from this particle's own state
+      const wEta = t[p + "w_eta"], bEta = t[p + "b_eta"];
+      let e00 = 0, e01 = 0, e02 = 0, e03 = 0;
+      for (let i = 0; i < d; i++) {
+        const zi = z[i], k = i * 4;
+        e00 += zi * wEta[k]; e01 += zi * wEta[k + 1];
+        e02 += zi * wEta[k + 2]; e03 += zi * wEta[k + 3];
+      }
+      const kd = d * 4;
+      e00 += sp * wEta[kd]; e01 += sp * wEta[kd + 1];
+      e02 += sp * wEta[kd + 2]; e03 += sp * wEta[kd + 3];
+      const ka = kd + 4;
+      for (let i = 0; i < S; i++) {
+        const ai = lay.a[ao + i], k = ka + i * 4;
+        e00 += ai * wEta[k]; e01 += ai * wEta[k + 1];
+        e02 += ai * wEta[k + 2]; e03 += ai * wEta[k + 3];
+      }
+      const e0 = sigmoid(e00 + bEta[0]), e1 = sigmoid(e01 + bEta[1]);
+      const e2 = sigmoid(e02 + bEta[2]), e3 = sigmoid(e03 + bEta[3]);
 
       for (let i = 0; i < d; i++) next.x[xo + i] = lay.x[xo + i] + e0 * Math.tanh(delta[i]);
       let nrm = 0;

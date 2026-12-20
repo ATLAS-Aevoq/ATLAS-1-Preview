@@ -83,8 +83,10 @@ class FieldBlock(nn.Module):
         self.region_out = nn.ParameterList([nn.Parameter(torch.empty(r, d)) for r in cfg.region_dims])
         self.w_region = nn.Parameter(torch.empty(d, R))
 
-        # relaxation step sizes
-        self.eta_raw = nn.Parameter(torch.tensor([0.0, 0.0, 0.0, 0.0]))
+        # per-particle relaxation rates, computed from the particle's own state
+        # so that settled particles stop moving and active ones keep evolving
+        self.w_eta = nn.Parameter(torch.zeros(d + 1 + S, 4))
+        self.b_eta = nn.Parameter(torch.zeros(4))
 
         self.w1 = nn.Parameter(torch.empty(d, cfg.d_ff))
         self.w2 = nn.Parameter(torch.empty(cfg.d_ff, d))
@@ -195,15 +197,22 @@ class FieldBlock(nn.Module):
         cfg = self.cfg
         rmix, alpha = self.region_mix(state.x)
         x = state.x + rmix
-        etas = torch.sigmoid(self.eta_raw)
         for _ in range(cfg.n_steps):
             st = FieldState(x, state.u, state.a, state.s, state.g)
+            # adaptive step sizes: a function of each particle's own position,
+            # mass and shape, recomputed each step so the relaxation rate is
+            # dynamic rather than a global constant
+            zc = layer_norm(x, self.ln_pre, self.ln_pre_b) * state.g
+            sp0 = torch.sigmoid(state.s)
+            etas = torch.sigmoid(
+                torch.cat([zc, sp0.unsqueeze(-1), state.a], dim=-1) @ self.w_eta + self.b_eta
+            )                                                            # [B,L,4]
             d = self.forward_step(st, causal)
-            x = x + etas[0] * torch.tanh(d["dx"])
-            u_new = state.u + etas[1] * torch.tanh(d["du"])
+            x = x + etas[..., 0:1] * torch.tanh(d["dx"])
+            u_new = state.u + etas[..., 1:2] * torch.tanh(d["du"])
             state.u = u_new / (u_new.norm(dim=-1, keepdim=True) + 1e-6)
-            state.s = torch.clamp(state.s + etas[2] * torch.tanh(d["ds"]), -8.0, 8.0)
-            state.a = state.a + etas[3] * torch.tanh(d["da"])
+            state.s = torch.clamp(state.s + etas[..., 2] * torch.tanh(d["ds"]), -8.0, 8.0)
+            state.a = state.a + etas[..., 3:4] * torch.tanh(d["da"])
         y = layer_norm(x, self.ln_post, self.ln_post_b)
         x = x + gelu(y @ self.w1) @ self.w2
         return FieldState(x, state.u, state.a, state.s, state.g), alpha

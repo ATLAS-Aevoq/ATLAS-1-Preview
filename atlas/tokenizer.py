@@ -8,7 +8,12 @@ from typing import Iterable, Sequence
 
 from .bpe import BPETrainer, pretokenize, train_bpe
 
-SPECIALS = ["<pad>", "<bos>", "<eos>", "<user>", "<assistant>", "<end>"]
+SPECIALS = ["<pad>", "<bos>", "<eos>", "<user>", "<assistant>", "<end>",
+            "<quick>", "<light>", "<moderate>", "<high>", "<max>",
+            " thinking", "</think>"]
+
+#: reasoning modes, ordered from cheapest to most deliberate
+MODES = ["<quick>", "<light>", "<moderate>", "<high>", "<max>"]
 
 
 class AtlasTokenizer:
@@ -23,6 +28,9 @@ class AtlasTokenizer:
         self.user_id = sp["<user>"]
         self.assistant_id = sp["<assistant>"]
         self.end_id = sp["<end>"]
+        self.mode_ids = {m: sp[m] for m in MODES}
+        self.think_open_id = sp[" thinking"]
+        self.think_close_id = sp["</think>"]
         self._cache: dict[bytes, list[int]] = {}
         self._bytes = self._build_bytes()
 

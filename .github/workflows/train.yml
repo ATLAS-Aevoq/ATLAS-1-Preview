@@ -5,13 +5,13 @@ on:
     inputs:
       minutes:
         description: "Wall-clock training budget in minutes"
-        default: "60"
+        default: "180"
       plan:
         description: "Stage plan, e.g. pretrain:0.65,sft:0.25,finetune:0.10"
         default: "pretrain:0.65,sft:0.25,finetune:0.10"
       workers:
-        description: "Number of DDP worker processes"
-        default: "4"
+        description: "DDP worker processes (capped at available CPU cores)"
+        default: "10"
   schedule:
     - cron: "0 */6 * * *"
   push:
@@ -54,12 +54,12 @@ jobs:
         uses: actions/cache@v4
         with:
           path: data
-          key: atlas-data-v3
+          key: atlas-data-v4
 
       - name: Build corpus
         run: |
           if [ ! -f data/meta.json ]; then
-            python -m atlas.data --out data --max-tokens 6000000
+            python -m atlas.data --out data --max-tokens 12000000               --vocab-size 4096 --synth-docs 240000
           fi
           cat data/meta.json
 
@@ -79,6 +79,12 @@ jobs:
           PLAN: ${{ github.event.inputs.plan || 'pretrain:0.65,sft:0.25,finetune:0.10' }}
           WORKERS: ${{ github.event.inputs.workers || '4' }}
         run: |
+          CORES=$(nproc)
+          if [ "$WORKERS" -gt "$CORES" ]; then
+            echo "requested $WORKERS workers, runner has $CORES cores: capping"
+            WORKERS=$CORES
+          fi
+          echo "training with $WORKERS workers on $CORES cores"
           torchrun --nproc_per_node="$WORKERS" --master_port=29511 \
             -m atlas.train --data data --out runs/main \
             --minutes "$MINUTES" --plan "$PLAN" \
@@ -113,16 +119,33 @@ jobs:
       - name: Commit weights
         if: always()
         run: |
+          set -e
+          # stash the freshly written artefacts, then rebuild a clean worktree at
+          # the current remote head so a concurrent push cannot leave us on a
+          # detached HEAD with a binary conflict
+          mkdir -p /tmp/keep
+          cp -r docs/model /tmp/keep/model 2>/dev/null || true
+          cp -r docs/eval /tmp/keep/eval 2>/dev/null || true
           git config user.name "atlas-bot"
           git config user.email "atlas-bot@users.noreply.github.com"
-          git add docs/model docs/eval 2>/dev/null || true
+          git fetch origin main
+          git checkout -f -B main FETCH_HEAD
+          rm -rf docs/model docs/eval
+          [ -d /tmp/keep/model ] && cp -r /tmp/keep/model docs/model
+          [ -d /tmp/keep/eval ] && cp -r /tmp/keep/eval docs/eval
+          git add docs/model docs/eval
           if git diff --cached --quiet; then
             echo "no weight changes"
-          else
-            git commit -m "train: refresh exported field weights [skip ci]"
-            git pull --rebase --autostash || true
-            git push
+            exit 0
           fi
+          git commit -m "train: refresh exported field weights [skip ci]"
+          for attempt in 1 2 3; do
+            if git push origin main; then exit 0; fi
+            git fetch origin main
+            git rebase origin/main || git rebase --abort
+            sleep 5
+          done
+          echo "could not push weights"; exit 0
 
   deploy-pages:
     needs: train

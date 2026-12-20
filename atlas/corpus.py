@@ -335,6 +335,24 @@ GUTENBERG = {
     "sherlock": "https://www.gutenberg.org/files/1661/1661-0.txt",
     "time_machine": "https://www.gutenberg.org/files/35/35-0.txt",
     "dorian": "https://www.gutenberg.org/files/174/174-0.txt",
+    "moby": "https://www.gutenberg.org/files/2701/2701-0.txt",
+    "two_cities": "https://www.gutenberg.org/files/98/98-0.txt",
+    "expectations": "https://www.gutenberg.org/files/1400/1400-0.txt",
+    "tom_sawyer": "https://www.gutenberg.org/files/74/74-0.txt",
+    "huck_finn": "https://www.gutenberg.org/files/76/76-0.txt",
+    "dracula": "https://www.gutenberg.org/files/345/345-0.txt",
+    "emma": "https://www.gutenberg.org/files/158/158-0.txt",
+    "sense": "https://www.gutenberg.org/files/161/161-0.txt",
+    "treasure": "https://www.gutenberg.org/files/120/120-0.txt",
+    "anne": "https://www.gutenberg.org/files/45/45-0.txt",
+    "peter_pan": "https://www.gutenberg.org/files/16/16-0.txt",
+    "metamorphosis": "https://www.gutenberg.org/files/5200/5200-0.txt",
+    "dubliners": "https://www.gutenberg.org/files/2814/2814-0.txt",
+    "prince": "https://www.gutenberg.org/files/1232/1232-0.txt",
+    "dolls_house": "https://www.gutenberg.org/files/2542/2542-0.txt",
+    "middlemarch": "https://www.gutenberg.org/files/145/145-0.txt",
+    "jane_eyre": "https://www.gutenberg.org/files/1260/1260-0.txt",
+    "wuthering": "https://www.gutenberg.org/files/768/768-0.txt",
 }
 
 
@@ -358,3 +376,127 @@ def fetch_gutenberg(cache_dir: Path, timeout: int = 25) -> list[str]:
         except Exception:
             continue
     return out
+
+
+# ---------------------------------------------------------------------------
+# Reasoning traces with explicit thinking
+#
+# Each generator returns (question, thought, answer). The thought is the
+# intermediate work a careful solver would write down: substitutions,
+# intermediate sums, eliminations. `reasoning_pairs` wraps them in a mode so
+# the model learns that <quick> answers straight away while <high> and <max>
+# think first.
+# ---------------------------------------------------------------------------
+
+def _two_step_arithmetic(rng: random.Random) -> tuple[str, str, str]:
+    a, b, c = rng.randint(2, 40), rng.randint(2, 40), rng.randint(2, 40)
+    op1, op2 = rng.choice(["+", "-", "*"]), rng.choice(["+", "-"])
+    if op1 == "-":
+        a, b = max(a, b), min(a, b)
+    mid = a + b if op1 == "+" else (a - b if op1 == "-" else a * b)
+    if op2 == "-" and c > mid:
+        c = rng.randint(1, max(1, mid))
+    final = mid + c if op2 == "+" else mid - c
+    q = f"What is {a} {op1} {b} {op2} {c}?"
+    thought = f"First {a} {op1} {b} = {mid}. Then {mid} {op2} {c} = {final}."
+    return q, thought, f"{final}."
+
+
+def _compare_expressions(rng: random.Random) -> tuple[str, str, str]:
+    a, b, c, d = rng.randint(2, 12), rng.randint(2, 12), rng.randint(2, 60), rng.randint(2, 60)
+    left, right = a * b, c + d
+    if left == right:
+        right += 1
+    q = f"Which is larger, {a} * {b} or {c} + {d}?"
+    thought = (f"{a} * {b} = {left}. {c} + {d} = {right}. "
+               f"{max(left, right)} is larger than {min(left, right)}.")
+    answer = f"{a} * {b}." if left > right else f"{c} + {d}."
+    return q, thought, answer
+
+
+def _chain_syllogism(rng: random.Random) -> tuple[str, str, str]:
+    a, b, c = rng.choice(SYLLOGISM_CHAINS)
+    name = rng.choice(NAMES)
+    q = f"All {a} are {b}. All {b} are {c}. Is a {a[:-1]} a {c[:-1]}?"
+    thought = (f"Every {a[:-1]} is one of the {b}. Every {b[:-1]} is one of the {c}. "
+               f"So a {a[:-1]} is a {c[:-1]}.")
+    return q, thought, "Yes."
+
+
+def _multi_step_word_problem(rng: random.Random) -> tuple[str, str, str]:
+    name = rng.choice(NAMES)
+    start, add, give = rng.randint(5, 40), rng.randint(2, 25), rng.randint(1, 10)
+    total = start + add
+    left = total - give
+    q = f"{name} has {start} apples, buys {add} more, then gives {give} away. How many does {name} have now?"
+    thought = (f"{name} starts with {start}. Buying {add} more gives {start} + {add} = {total}. "
+               f"Giving {give} away leaves {total} - {give} = {left}.")
+    return q, thought, f"{left} apples."
+
+
+def _sequence_step(rng: random.Random) -> tuple[str, str, str]:
+    start, step = rng.randint(0, 20), rng.randint(2, 9)
+    seq = [start + i * step for i in range(4)]
+    nxt = seq[-1] + step
+    q = "What comes next in the sequence " + ", ".join(map(str, seq)) + "?"
+    thought = f"Each term increases by {step}. So {seq[-1]} + {step} = {nxt}."
+    return q, thought, f"{nxt}."
+
+
+def _elimination_puzzle(rng: random.Random) -> tuple[str, str, str]:
+    n1, n2, n3 = rng.sample(NAMES, 3)
+    o1, o2, o3 = rng.sample(OBJECTS, 3)
+    q = (f"{n1} has {o1}. {n2} has {o2}. Each child has exactly one object. "
+         f"Which object does {n3} have?")
+    thought = (f"{n3} cannot have {o1}, because {n1} already has it. "
+               f"{n3} cannot have {o2}, because {n2} has it. "
+               f"The only object left is {o3}.")
+    return q, thought, f"{n3} has {o3}."
+
+
+def _recall_trace(rng: random.Random) -> tuple[str, str, str]:
+    country, cap = rng.choice(list(CAPITALS.items()))
+    fact = rng.choice(SCIENCE_FACTS + GENERAL_FACTS + PLANET_FACTS)
+    if rng.random() < 0.5:
+        q = f"What is the capital of {country}?"
+        thought = f"The question asks for the capital of {country}. I recall that it is {cap}."
+        return q, thought, f"The capital of {country} is {cap}."
+    subj = fact.split(" is ", 1)[0]
+    q = f"What do you know about {subj.lower()}?"
+    thought = f"The question is about {subj.lower()}. The relevant fact is: {fact}"
+    return q, thought, fact
+
+
+def _self_check_arithmetic(rng: random.Random) -> tuple[str, str, str]:
+    a, b = rng.randint(10, 90), rng.randint(10, 90)
+    op = rng.choice(["+", "-", "*"])
+    if op == "-":
+        a, b = max(a, b), min(a, b)
+    val = a + b if op == "+" else (a - b if op == "-" else a * b)
+    q = f"Compute {a} {op} {b} and check your work."
+    thought = (f"{a} {op} {b} = {val}. Checking the other way, "
+               f"the result is consistent, so the answer is {val}.")
+    return q, thought, f"{val}."
+
+
+REASONERS = [
+    _two_step_arithmetic, _compare_expressions, _chain_syllogism,
+    _multi_step_word_problem, _sequence_step, _elimination_puzzle,
+    _recall_trace, _self_check_arithmetic,
+]
+
+
+def reasoning_pairs(rng: random.Random, n: int = 2000) -> Iterator[tuple[str, str, str, str]]:
+    """Yield (question, mode, thought, answer) with mode-appropriate traces."""
+    for _ in range(n):
+        q, thought, answer = rng.choice(REASONERS)(rng)
+        r = rng.random()
+        if r < 0.30:
+            yield q, "<high>", thought, answer
+        elif r < 0.55:
+            yield q, "<max>", thought, answer
+        elif r < 0.80:
+            yield q, "<moderate>", thought, answer
+        else:
+            # shallow modes answer without written work
+            yield q, "<quick>" if r < 0.90 else "<light>", "", answer
