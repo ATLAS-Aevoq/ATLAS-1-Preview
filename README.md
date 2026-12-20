@@ -84,9 +84,10 @@ through the same weights, not a prompt trick.
 
 ## Honest limits
 
-This is a preview trained for minutes on a CPU, on a corpus measured in megabytes. It
-learns spelling, word boundaries, the shape of the chat format and some local structure.
-It will not reliably answer factual questions yet. The architecture, the training
+This is a preview trained for minutes on a CPU, on a corpus measured in megabytes. In the
+first measured 16-minute run it reached validation cross-entropy 7.84, down from 9.01 for
+uniform guessing, and learned spelling, word boundaries and the shape of the chat format.
+It does not produce coherent answers yet and will not reliably answer factual questions. The architecture, the training
 pipeline and the browser runtime are the deliverable here; the weights are a snapshot of
 an early field. See `MODEL_CARD.md` for measured numbers.
 

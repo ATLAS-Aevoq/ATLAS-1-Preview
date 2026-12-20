@@ -54,6 +54,38 @@ Run `python -m atlas.evaluate` for the current numbers; the report is committed 
 `docs/eval/report.json` on every training run and includes validation cross-entropy,
 perplexity, next-token accuracy and sampled completions for fixed probes.
 
+### First measured run (16.5 minutes, 2 CPU workers)
+
+Recorded from an end-to-end run of the full pipeline: corpus build, tokenizer training,
+then 10.6 minutes of pretraining, 4.2 minutes of supervised training and 1.8 minutes of
+fine-tuning. 1.31M tokens processed, 318 optimiser steps total.
+
+| Metric | Pretrain split | SFT split |
+| --- | --- | --- |
+| validation cross-entropy | 7.84 | 8.14 |
+| validation perplexity | 2550 | 3436 |
+| next-token accuracy | 15.5% | 10.4% |
+
+Learning curves from that run, in order: training cross-entropy fell from 8.98 at step 10
+to 7.89 by the end of pretraining; the direction contrastive loss fell from 1.20 to 0.05,
+confirming that the geometric relation objective converges quickly; the mass calibration
+loss fell from 0.65 to 0.34. Uniform guessing over an 8192-token vocabulary corresponds to
+cross-entropy 9.01, so 7.84 means the field has learned real structure but is still far
+from usable as a knowledge source.
+
+Sample completions from the fine-tuned checkpoint, greedy-ish sampling on fixed probes:
+
+```
+What is the capital of France?          -> +,
+Write a short poem about the ocean.     -> has Answer for one - that what =.
+                                           has for of it the and because, been
+Complete 2, 4, 8, 16,                   -> for of + = for and are - then was it
+```
+
+The vocabulary, word boundaries and fragments of the instruction-following format are
+present. Coherent answers are not, and the model card should not be read as claiming
+otherwise. Closing that gap needs orders of magnitude more compute than a preview run.
+
 ## Known limitations
 
 - Output is frequently ungrammatical. This is expected at this training budget.
