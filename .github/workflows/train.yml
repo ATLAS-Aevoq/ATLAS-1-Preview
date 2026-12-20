@@ -119,10 +119,6 @@ jobs:
       - name: Commit weights
         if: always()
         run: |
-          set -e
-          # stash the freshly written artefacts, then rebuild a clean worktree at
-          # the current remote head so a concurrent push cannot leave us on a
-          # detached HEAD with a binary conflict
           mkdir -p /tmp/keep
           cp -r docs/model /tmp/keep/model 2>/dev/null || true
           cp -r docs/eval /tmp/keep/eval 2>/dev/null || true
@@ -131,9 +127,10 @@ jobs:
           git fetch origin main
           git checkout -f -B main FETCH_HEAD
           rm -rf docs/model docs/eval
-          [ -d /tmp/keep/model ] && cp -r /tmp/keep/model docs/model
-          [ -d /tmp/keep/eval ] && cp -r /tmp/keep/eval docs/eval
-          git add docs/model docs/eval
+          if [ -d /tmp/keep/model ]; then cp -r /tmp/keep/model docs/model; fi
+          if [ -d /tmp/keep/eval ]; then cp -r /tmp/keep/eval docs/eval; fi
+          git add -A docs/model
+          if [ -d docs/eval ]; then git add -A docs/eval; fi
           if git diff --cached --quiet; then
             echo "no weight changes"
             exit 0
@@ -145,7 +142,7 @@ jobs:
             git rebase origin/main || git rebase --abort
             sleep 5
           done
-          echo "could not push weights"; exit 0
+          echo "could not push weights"
 
   deploy-pages:
     needs: train

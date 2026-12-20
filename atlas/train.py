@@ -38,6 +38,29 @@ def log(msg: str) -> None:
     print(msg, flush=True)
 
 
+def restore_weights(model, sd, log) -> None:
+    """Load whatever still matches, re-initialise the rest.
+
+    The field's parameter set changes whenever the dynamics change, so an
+    older checkpoint should act as a warm start with a few fresh tensors
+    rather than aborting the run on a shape mismatch.
+    """
+    tgt = model.state_dict()
+    keep, skipped = {}, []
+    for k, v in sd.items():
+        t = tgt.get(k)
+        if t is not None and tuple(t.shape) == tuple(v.shape):
+            keep[k] = v
+        else:
+            skipped.append(k)
+    model.load_state_dict(keep, strict=False)
+    fresh = [k for k in tgt if k not in keep]
+    if skipped or fresh:
+        changed = ", ".join(sorted(set(skipped + fresh))[:6])
+        log(f"[train] restored {len(keep)} tensors, re-initialised {len(fresh)} "
+            f"({changed})")
+
+
 def is_main() -> bool:
     return (not dist.is_initialized()) or dist.get_rank() == 0
 
@@ -134,7 +157,7 @@ def main() -> None:
         start_step, tokens_seen, resumed = 0, 0, False
         if ck_path.exists():
             ck = torch.load(ck_path, map_location="cpu", weights_only=False)
-            raw_model.load_state_dict(ck["model"])
+            restore_weights(raw_model, ck["model"], log)
             try:
                 opt.load_state_dict(ck["opt"])
             except Exception:
@@ -144,7 +167,7 @@ def main() -> None:
             prev = out / f"ckpt_{stages[si - 1][0]}.pt"
             if prev.exists():
                 ck = torch.load(prev, map_location="cpu", weights_only=False)
-                raw_model.load_state_dict(ck["model"])
+                restore_weights(raw_model, ck["model"], log)
                 log(f"[train] stage {stage} warm-started from {prev.name}")
 
         split = STAGE_SPLIT[stage]
