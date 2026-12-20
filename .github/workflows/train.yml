@@ -12,9 +12,6 @@ on:
       workers:
         description: "Number of DDP worker processes"
         default: "4"
-      resume:
-        description: "Resume from the restored checkpoint in runs/main"
-        default: "true"
   schedule:
     - cron: "0 */6 * * *"
   push:
@@ -81,23 +78,18 @@ jobs:
           MINUTES: ${{ github.event.inputs.minutes || '60' }}
           PLAN: ${{ github.event.inputs.plan || 'pretrain:0.65,sft:0.25,finetune:0.10' }}
           WORKERS: ${{ github.event.inputs.workers || '4' }}
-          RESUME: ${{ github.event.inputs.resume || 'true' }}
         run: |
-          ARGS=""
-          if [ "$RESUME" = "true" ] && [ -f runs/main/latest.pt ]; then
-            ARGS="--resume runs/main/latest.pt"
-          fi
           torchrun --nproc_per_node="$WORKERS" --master_port=29511 \
             -m atlas.train --data data --out runs/main \
             --minutes "$MINUTES" --plan "$PLAN" \
             --export-dir docs/model --export-every-minutes 8 \
-            --batch-size 8 $ARGS
+            --batch-size 8
 
       - name: Evaluate
-        run: python -m atlas.evaluate --export docs/model --out eval/report.json --samples eval/samples.txt || true
+        run: python -m atlas.evaluate --data data --runs runs/main --out docs/eval/report.json --samples docs/eval/samples.txt || true
 
       - name: Show report
-        run: cat eval/report.json || true
+        run: cat docs/eval/report.json || true
 
       - name: Save checkpoint
         if: always()
@@ -115,7 +107,7 @@ jobs:
           name: atlas-run-${{ github.run_id }}
           path: |
             runs/main/*.jsonl
-            eval/
+            docs/eval/
           if-no-files-found: ignore
 
       - name: Commit weights
@@ -123,11 +115,12 @@ jobs:
         run: |
           git config user.name "atlas-bot"
           git config user.email "atlas-bot@users.noreply.github.com"
-          git add docs/model runs/main/metrics.json eval 2>/dev/null || true
+          git add docs/model docs/eval 2>/dev/null || true
           if git diff --cached --quiet; then
             echo "no weight changes"
           else
             git commit -m "train: refresh exported field weights [skip ci]"
+            git pull --rebase --autostash || true
             git push
           fi
 
