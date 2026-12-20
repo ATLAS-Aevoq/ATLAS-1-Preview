@@ -92,6 +92,7 @@
     d.className = "meta";
     d.textContent = text;
     node.art.appendChild(d);
+    return d;
   }
 
   const yieldFrame = () => new Promise((r) => setTimeout(r, 0));
@@ -166,7 +167,7 @@
     // ---- bidirectional self-correction ------------------------------------
     let revised = 0;
     if ($("revise").checked && produced.length > 3) {
-      metaLine(node, "re-reading the field to repair weak tokens…");
+      const noteEl = metaLine(node, "re-reading the field to repair weak tokens…");
       await yieldFrame();
       const before = produced.slice();
       const fixed = engine.refine(seq, promptIds.length, 1, 0.35);
@@ -174,7 +175,8 @@
       for (let i = 0; i < Math.min(before.length, reply.length); i++) if (before[i] !== reply[i]) revised++;
       node.p.textContent = engine.tok.decode(reply);
       lastReplyTokens = reply;
-      if (revised > 0) metaLine(node, `self-correction changed ${revised} token${revised > 1 ? "s" : ""}`);
+      if (revised > 0) noteEl.textContent = `self-correction repaired ${revised} token${revised > 1 ? "s" : ""}`;
+      else noteEl.remove();
     }
 
     caret.remove();
