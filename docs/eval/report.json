@@ -1,0 +1,24 @@
+{
+  "generated": "2026-12-20T13:09:09Z",
+  "params": 7844493,
+  "vocab_size": 4096,
+  "checkpoint": "ckpt_finetune.pt",
+  "splits": {
+    "pretrain": {
+      "val_ce": 5.8259,
+      "val_ppl": 338.98,
+      "next_token_acc": 0.0773,
+      "blocks": 275
+    },
+    "sft": {
+      "val_ce": 6.4985,
+      "val_ppl": 664.13,
+      "next_token_acc": 0.1099,
+      "blocks": 25
+    }
+  },
+  "stage": "finetune",
+  "step": 733,
+  "tokens_seen": 1840120,
+  "samples_file": "docs/eval/samples.txt"
+}
