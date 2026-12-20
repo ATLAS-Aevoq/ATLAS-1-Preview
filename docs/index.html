@@ -2,105 +2,180 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
 <title>ATLAS-1 — Particle Field Language Model</title>
 <meta name="description" content="ATLAS-1 is a language model built from scratch around a dynamic particle field in latent space. Runs entirely in your browser." />
 <link rel="stylesheet" href="./style.css" />
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='6' fill='%237dd3fc'/></svg>" />
 </head>
 <body>
-<header class="top">
-  <div class="brand">
-    <svg class="glyph" viewBox="0 0 40 40" aria-hidden="true">
-      <circle cx="20" cy="20" r="12" fill="none" stroke="currentColor" stroke-width="1.1" opacity=".35"/>
-      <circle cx="20" cy="20" r="4.5" fill="currentColor"/>
-      <circle cx="31" cy="13" r="2.4" fill="currentColor" opacity=".85"/>
-      <circle cx="9" cy="26" r="1.8" fill="currentColor" opacity=".6"/>
-      <circle cx="13" cy="9" r="1.4" fill="currentColor" opacity=".5"/>
-      <line x1="20" y1="20" x2="31" y2="13" stroke="currentColor" stroke-width=".9" opacity=".55"/>
-      <line x1="20" y1="20" x2="9" y2="26" stroke="currentColor" stroke-width=".9" opacity=".35"/>
-    </svg>
-    <div>
-      <h1>ATLAS-1</h1>
-      <p>Particle field language model · runs locally in this tab</p>
-    </div>
-  </div>
-  <div class="badges">
-    <span class="badge" id="ckptBadge">loading…</span>
-    <a class="badge ghost" href="./model/model.json" target="_blank" rel="noopener">weights</a>
-  </div>
-</header>
+<div class="app" id="app">
 
-<main>
-  <section class="chat panel">
-    <div class="log" id="log" aria-live="polite">
-      <article class="msg system">
-        <p>Every subword token here is a particle: a position, a direction, a size and a shape in a latent field of up to 256 dimensions. The field relaxes before each token is read out, and after drafting a reply it re-reads the whole thing and repairs what it got wrong.</p>
-        <p class="dim">No server, no API key — the weights and the whole inference engine are downloaded by this page.</p>
-      </article>
+  <!-- ------------------------------------------------------------ sidebar -->
+  <aside class="sidebar" id="sidebar" aria-label="Chats">
+    <div class="side-top">
+      <div class="brand-mini">
+        <svg viewBox="0 0 40 40" aria-hidden="true">
+          <circle cx="20" cy="20" r="12" fill="none" stroke="currentColor" stroke-width="1.1" opacity=".35" />
+          <circle cx="20" cy="20" r="4.5" fill="currentColor" />
+          <circle cx="31" cy="13" r="2.4" fill="currentColor" opacity=".85" />
+          <circle cx="9" cy="26" r="1.8" fill="currentColor" opacity=".6" />
+          <line x1="20" y1="20" x2="31" y2="13" stroke="currentColor" stroke-width=".9" opacity=".55" />
+        </svg>
+        <div><b>ATLAS-1</b><span>particle field</span></div>
+      </div>
+      <button class="icon-btn" id="collapseSide" title="Hide sidebar" aria-label="Hide sidebar">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M15 6l-6 6 6 6" /></svg>
+      </button>
     </div>
+
+    <button class="new-chat" id="newChat">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14" /></svg>
+      New chat
+    </button>
+
+    <div class="chat-scroll" id="chatScroll"></div>
+
+    <div class="side-bottom">
+      <button class="side-link" id="openSettings">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="3.2" /><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.11a1.7 1.7 0 0 0-1.11-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.11a1.7 1.7 0 0 0 1.55-1.11 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.11a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V9a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.11a1.7 1.7 0 0 0-1.55 1z" /></svg>
+        Settings
+      </button>
+      <a class="side-link" href="./model/model.json" target="_blank" rel="noopener">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 19h16" /></svg>
+        Weights
+      </a>
+      <div class="side-status"><span class="dot" id="ckptDot"></span><span id="ckptBadge">loading…</span></div>
+    </div>
+  </aside>
+
+  <!-- --------------------------------------------------------------- chat -->
+  <main class="main">
+    <header class="chat-head">
+      <button class="icon-btn" id="openSide" title="Show chats" aria-label="Show chats" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
+      </button>
+      <div>
+        <h1 id="chatTitle">New chat</h1>
+        <div class="sub" id="chatSub">every token is a particle in a 256-dimensional field</div>
+      </div>
+      <div class="head-actions">
+        <button class="icon-btn" id="toggleField" title="Show the latent field" aria-label="Toggle field panel">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="3" /><circle cx="12" cy="12" r="8.5" opacity=".5" /></svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="log" id="log" aria-live="polite"></div>
+
     <div class="suggest" id="suggest">
       <button data-q="What is the capital of France?">capital of France</button>
       <button data-q="What is 12 + 30?">12 + 30</button>
       <button data-q="Write a short story about a lost key.">short story</button>
       <button data-q="Is 41 larger than 39?">compare numbers</button>
     </div>
-    <form class="composer" id="composer">
-      <textarea id="input" rows="1" placeholder="Say something to the field…" autocomplete="off"></textarea>
-      <button type="submit" id="send">Send</button>
-      <button type="button" id="stop" class="stop" hidden>Stop</button>
-    </form>
-    <div class="controls">
-      <label>temperature <input type="range" id="temp" min="0.1" max="1.4" step="0.05" value="0.8" /><span id="tempv">0.80</span></label>
-      <label>reply length <input type="range" id="len" min="12" max="120" step="4" value="56" /><span id="lenv">56</span></label>
-      <label>mode
-        <select id="mode" aria-describedby="modeHint">
-          <option value="<quick>">quick</option>
-          <option value="<light>">light</option>
-          <option value="<moderate>" selected>moderate</option>
-          <option value="<high>">high</option>
-          <option value="<max>">max</option>
-        </select>
-      </label>
-      <p class="mode-hint" id="modeHint">moderate: the field decides how much to deliberate</p>
-      <label class="check"><input type="checkbox" id="revise" checked /> self-correction</label>
-      <button id="reset" class="link">clear field</button>
-    </div>
-  </section>
 
-  <aside class="field panel">
-    <div class="field-head">
-      <h2>Latent field</h2>
-      <span class="mono" id="fieldCount">0 particles</span>
+    <div class="composer-wrap" id="composerWrap">
+      <div class="popover" id="thinkPop" hidden>
+        <div class="pop-head">
+          <span class="pop-title">Reasoning level</span>
+          <span class="pop-value" id="thinkValue">Moderate</span>
+        </div>
+        <input type="range" id="thinkRange" min="0" max="4" step="1" value="2" aria-label="Reasoning level" />
+        <div class="ticks" id="thinkTicks">
+          <span>Quick</span><span>Light</span><span>Moderate</span><span>High</span><span>Max</span>
+        </div>
+        <p class="pop-desc" id="thinkDesc">the field decides how much to deliberate before answering</p>
+      </div>
+
+      <div class="popover" id="lenPop" hidden>
+        <div class="pop-head">
+          <span class="pop-title">Reply length</span>
+          <span class="pop-value" id="lenValue">Auto</span>
+        </div>
+        <input type="range" id="lenRange" min="0" max="3" step="1" value="0" aria-label="Reply length" />
+        <div class="ticks" id="lenTicks">
+          <span>Auto</span><span>Short</span><span>Medium</span><span>Long</span>
+        </div>
+        <p class="pop-desc" id="lenDesc">the model stops on its own; Auto just sets a generous ceiling</p>
+      </div>
+
+      <form class="composer" id="composer">
+        <textarea id="input" rows="1" placeholder="Message ATLAS-1…" autocomplete="off" spellcheck="false"></textarea>
+        <div class="composer-bar">
+          <button type="button" class="chip" id="thinkBtn" aria-haspopup="true" aria-expanded="false" title="Reasoning level">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3a6 6 0 0 0-3.6 10.8V17h7.2v-3.2A6 6 0 0 0 12 3z" /><path d="M9.5 20h5" /></svg>
+            <span id="thinkLabel">Moderate</span>
+          </button>
+          <button type="button" class="chip" id="lenBtn" aria-haspopup="true" aria-expanded="false" title="Reply length">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 8h16M4 12h11M4 16h7" /></svg>
+            <span id="lenLabel">Auto</span>
+          </button>
+          <div class="spacer"></div>
+          <button type="submit" class="send-btn" id="send" aria-label="Send message">
+            <svg class="i-send" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6" /></svg>
+            <svg class="i-stop" viewBox="0 0 24 24" fill="currentColor"><rect x="7" y="7" width="10" height="10" rx="2" /></svg>
+          </button>
+        </div>
+      </form>
+      <p class="foot-note" id="footNote">runs fully in this tab · no server, no API key</p>
     </div>
-    <div class="canvas-wrap">
-      <canvas id="field"></canvas>
-      <div class="hint" id="fieldHint">particles appear as the model reads</div>
+  </main>
+
+  <!-- -------------------------------------------------------------- field -->
+  <aside class="field-panel" id="fieldPanel" aria-label="Particle field">
+    <div class="tabs">
+      <button class="tab active" data-tab="field">Field <span class="count" id="fieldCount">0</span></button>
+      <button class="tab" data-tab="side">Side chat</button>
     </div>
-    <div class="inspector" id="inspector" hidden>
-      <span class="insp-token" id="inspToken"></span>
-      <span class="insp-metrics" id="inspMetrics"></span>
+
+    <div class="tab-body" id="tabField">
+      <div class="field-head">
+        <h2>Latent field</h2>
+        <span class="mono" id="fieldMode">idle</span>
+      </div>
+      <div class="canvas-wrap">
+        <canvas id="field"></canvas>
+        <div class="hint" id="fieldHint">particles appear as the model reads<br /><span class="mono">hover one to inspect it</span></div>
+      </div>
+      <div class="inspector" id="inspector" hidden>
+        <span class="insp-token" id="inspToken"></span>
+        <span class="insp-metrics" id="inspMetrics"></span>
+      </div>
+      <ul class="legend">
+        <li><i class="dot size"></i>size = probability the token is (and will be) mentioned</li>
+        <li><i class="dot pos"></i>position = where it sits in latent space</li>
+        <li><i class="dot dir"></i>direction = how it relates to its neighbours</li>
+        <li><i class="dot shape"></i>shape hue = attribute / type code</li>
+      </ul>
+      <dl class="stats">
+        <div><dt>particles</dt><dd id="stParticles">–</dd></div>
+        <div><dt>mean size</dt><dd id="stSize">–</dd></div>
+        <div><dt>mean subspace</dt><dd id="stGate">–</dd></div>
+        <div><dt>context</dt><dd id="stCtx">–</dd></div>
+      </dl>
+      <p class="note" id="note"></p>
     </div>
-    <ul class="legend">
-      <li><i class="dot size"></i>size = probability the token is (and will be) mentioned</li>
-      <li><i class="dot pos"></i>position = where it sits in latent space (PCA)</li>
-      <li><i class="dot dir"></i>direction = how it relates to its neighbours</li>
-      <li><i class="dot shape"></i>shape hue = attribute / type code</li>
-    </ul>
-    <dl class="stats">
-      <div><dt>particles</dt><dd id="stParticles">–</dd></div>
-      <div><dt>mean size</dt><dd id="stSize">–</dd></div>
-      <div><dt>mean subspace</dt><dd id="stGate">–</dd></div>
-      <div><dt>context</dt><dd id="stCtx">–</dd></div>
-    </dl>
-    <p class="note" id="note"></p>
+
+    <div class="tab-body" id="tabSide" hidden>
+      <div class="field-head">
+        <h2>Side chat</h2>
+        <button class="sm-act" id="clearSide">clear</button>
+      </div>
+      <div class="canvas-wrap" style="aspect-ratio: 16 / 10; flex: none;">
+        <canvas id="sideField"></canvas>
+        <div class="hint" id="sideHint">a branch of the same field</div>
+      </div>
+      <div class="side-log" id="sideLog"></div>
+      <div class="side-composer">
+        <textarea id="sideInput" rows="1" placeholder="Branch off…"></textarea>
+        <button class="side-send" id="sideSend" aria-label="Send to side chat">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6" /></svg>
+        </button>
+      </div>
+    </div>
   </aside>
-</main>
-
-<footer>
-  <span>Built from scratch: byte-level BPE, particle-field transformer, thinking modes, training on GitHub Actions.</span>
-  <span class="mono" id="timing"></span>
-</footer>
+</div>
 
 <script src="./atlas-engine.js"></script>
 <script src="./app.js"></script>
