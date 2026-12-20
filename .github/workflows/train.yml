@@ -1,0 +1,149 @@
+name: train
+
+on:
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: "Wall-clock training budget in minutes"
+        default: "60"
+      plan:
+        description: "Stage plan, e.g. pretrain:0.65,sft:0.25,finetune:0.10"
+        default: "pretrain:0.65,sft:0.25,finetune:0.10"
+      workers:
+        description: "Number of DDP worker processes"
+        default: "4"
+      resume:
+        description: "Resume from the restored checkpoint in runs/main"
+        default: "true"
+  schedule:
+    - cron: "0 */6 * * *"
+  push:
+    branches: [main]
+    paths:
+      - "atlas/**"
+      - ".github/workflows/train.yml"
+
+concurrency:
+  group: atlas-train
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    env:
+      OMP_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install CPU torch
+        run: pip install --index-url https://download.pytorch.org/whl/cpu torch==2.4.1
+
+      - name: Install deps
+        run: pip install -r requirements.txt
+
+      - name: Cache corpus
+        uses: actions/cache@v4
+        with:
+          path: data
+          key: atlas-data-v3
+
+      - name: Build corpus
+        run: |
+          if [ ! -f data/meta.json ]; then
+            python -m atlas.data --out data --max-tokens 6000000
+          fi
+          cat data/meta.json
+
+      - name: Restore checkpoint
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            runs/main
+            docs/model
+          key: atlas-ckpt-${{ github.run_id }}
+          restore-keys: |
+            atlas-ckpt-
+
+      - name: Train
+        env:
+          MINUTES: ${{ github.event.inputs.minutes || '60' }}
+          PLAN: ${{ github.event.inputs.plan || 'pretrain:0.65,sft:0.25,finetune:0.10' }}
+          WORKERS: ${{ github.event.inputs.workers || '4' }}
+          RESUME: ${{ github.event.inputs.resume || 'true' }}
+        run: |
+          ARGS=""
+          if [ "$RESUME" = "true" ] && [ -f runs/main/latest.pt ]; then
+            ARGS="--resume runs/main/latest.pt"
+          fi
+          torchrun --nproc_per_node="$WORKERS" --master_port=29511 \
+            -m atlas.train --data data --out runs/main \
+            --minutes "$MINUTES" --plan "$PLAN" \
+            --export-dir docs/model --export-every-minutes 8 \
+            --batch-size 8 $ARGS
+
+      - name: Evaluate
+        run: python -m atlas.evaluate --export docs/model --out eval/report.json --samples eval/samples.txt || true
+
+      - name: Show report
+        run: cat eval/report.json || true
+
+      - name: Save checkpoint
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            runs/main
+            docs/model
+          key: atlas-ckpt-${{ github.run_id }}
+
+      - name: Upload run logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: atlas-run-${{ github.run_id }}
+          path: |
+            runs/main/*.jsonl
+            eval/
+          if-no-files-found: ignore
+
+      - name: Commit weights
+        if: always()
+        run: |
+          git config user.name "atlas-bot"
+          git config user.email "atlas-bot@users.noreply.github.com"
+          git add docs/model runs/main/metrics.json eval 2>/dev/null || true
+          if git diff --cached --quiet; then
+            echo "no weight changes"
+          else
+            git commit -m "train: refresh exported field weights [skip ci]"
+            git push
+          fi
+
+  deploy-pages:
+    needs: train
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs
+      - id: deployment
+        uses: actions/deploy-pages@v4

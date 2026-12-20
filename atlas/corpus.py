@@ -1,0 +1,360 @@
+"""Corpus construction for ATLAS-1.
+
+The curriculum is deliberately self-contained: it never depends on a network
+fetch succeeding. Real public-domain prose is *attempted* first (Project
+Gutenberg), and the bundled knowledge base + procedural generators below give
+facts, logic, arithmetic and creative writing that a small model can actually
+learn in minutes of CPU time.
+
+Every generator yields plain strings; `atlas.data` turns them into token
+streams with loss masks.
+"""
+
+from __future__ import annotations
+
+import random
+import urllib.request
+from pathlib import Path
+from typing import Iterator
+
+# ---------------------------------------------------------------------------
+# Facts
+# ---------------------------------------------------------------------------
+
+CAPITALS: dict[str, str] = {
+    "France": "Paris", "Germany": "Berlin", "Italy": "Rome", "Spain": "Madrid",
+    "Portugal": "Lisbon", "Greece": "Athens", "Ireland": "Dublin",
+    "Norway": "Oslo", "Sweden": "Stockholm", "Finland": "Helsinki",
+    "Denmark": "Copenhagen", "Iceland": "Reykjavik", "Poland": "Warsaw",
+    "Hungary": "Budapest", "Austria": "Vienna", "Belgium": "Brussels",
+    "Netherlands": "Amsterdam", "Switzerland": "Bern", "Czechia": "Prague",
+    "Croatia": "Zagreb", "Serbia": "Belgrade", "Romania": "Bucharest",
+    "Bulgaria": "Sofia", "Ukraine": "Kyiv", "Turkey": "Ankara",
+    "Russia": "Moscow", "Egypt": "Cairo", "Morocco": "Rabat",
+    "Nigeria": "Abuja", "Kenya": "Nairobi", "Ethiopia": "Addis Ababa",
+    "Ghana": "Accra", "Senegal": "Dakar", "Tanzania": "Dodoma",
+    "Uganda": "Kampala", "Algeria": "Algiers", "Tunisia": "Tunis",
+    "South Africa": "Pretoria", "India": "New Delhi", "China": "Beijing",
+    "Japan": "Tokyo", "South Korea": "Seoul", "Thailand": "Bangkok",
+    "Vietnam": "Hanoi", "Indonesia": "Jakarta", "Malaysia": "Kuala Lumpur",
+    "Philippines": "Manila", "Pakistan": "Islamabad", "Bangladesh": "Dhaka",
+    "Nepal": "Kathmandu", "Sri Lanka": "Sri Jayawardenepura Kotte",
+    "Iran": "Tehran", "Iraq": "Baghdad", "Israel": "Jerusalem",
+    "Jordan": "Amman", "Lebanon": "Beirut", "Saudi Arabia": "Riyadh",
+    "Qatar": "Doha", "Kuwait": "Kuwait City", "Afghanistan": "Kabul",
+    "Kazakhstan": "Astana", "Uzbekistan": "Tashkent", "Mongolia": "Ulaanbaatar",
+    "Canada": "Ottawa", "United States": "Washington, D.C.", "Mexico": "Mexico City",
+    "Brazil": "Brasilia", "Argentina": "Buenos Aires", "Chile": "Santiago",
+    "Peru": "Lima", "Colombia": "Bogota", "Venezuela": "Caracas",
+    "Ecuador": "Quito", "Bolivia": "Sucre", "Uruguay": "Montevideo",
+    "Paraguay": "Asuncion", "Cuba": "Havana", "Australia": "Canberra",
+    "New Zealand": "Wellington", "Fiji": "Suva",
+}
+
+STATE_CAPITALS: dict[str, str] = {
+    "Alabama": "Montgomery", "Alaska": "Juneau", "Arizona": "Phoenix",
+    "Arkansas": "Little Rock", "California": "Sacramento", "Colorado": "Denver",
+    "Connecticut": "Hartford", "Delaware": "Dover", "Florida": "Tallahassee",
+    "Georgia": "Atlanta", "Hawaii": "Honolulu", "Idaho": "Boise",
+    "Illinois": "Springfield", "Indiana": "Indianapolis", "Iowa": "Des Moines",
+    "Kansas": "Topeka", "Kentucky": "Frankfort", "Louisiana": "Baton Rouge",
+    "Maine": "Augusta", "Maryland": "Annapolis", "Massachusetts": "Boston",
+    "Michigan": "Lansing", "Minnesota": "Saint Paul", "Mississippi": "Jackson",
+    "Missouri": "Jefferson City", "Montana": "Helena", "Nebraska": "Lincoln",
+    "Nevada": "Carson City", "New Hampshire": "Concord", "New Jersey": "Trenton",
+    "New Mexico": "Santa Fe", "New York": "Albany", "North Carolina": "Raleigh",
+    "North Dakota": "Bismarck", "Ohio": "Columbus", "Oklahoma": "Oklahoma City",
+    "Oregon": "Salem", "Pennsylvania": "Harrisburg", "Rhode Island": "Providence",
+    "South Carolina": "Columbia", "South Dakota": "Pierre", "Tennessee": "Nashville",
+    "Texas": "Austin", "Utah": "Salt Lake City", "Vermont": "Montpelier",
+    "Virginia": "Richmond", "Washington": "Olympia", "West Virginia": "Charleston",
+    "Wisconsin": "Madison", "Wyoming": "Cheyenne",
+}
+
+PLANET_FACTS = [
+    "Mercury is the closest planet to the Sun and the smallest planet in the Solar System.",
+    "Venus is the second planet from the Sun and the hottest planet, with a thick carbon dioxide atmosphere.",
+    "Earth is the third planet from the Sun and the only planet known to support life.",
+    "Mars is the fourth planet from the Sun and is often called the red planet because of iron oxide dust.",
+    "Jupiter is the largest planet in the Solar System and has a great red spot, a giant storm.",
+    "Saturn is the sixth planet from the Sun and is famous for its bright rings of ice and rock.",
+    "Uranus is the seventh planet from the Sun and rotates on its side.",
+    "Neptune is the eighth planet from the Sun and the farthest known planet, with strong winds.",
+]
+
+SCIENCE_FACTS = [
+    "Water is made of two hydrogen atoms and one oxygen atom, so its chemical formula is H2O.",
+    "Water boils at 100 degrees Celsius at sea level and freezes at 0 degrees Celsius.",
+    "Photosynthesis is the process by which plants use sunlight, water and carbon dioxide to make sugar and release oxygen.",
+    "Gravity is the force that attracts objects with mass toward one another.",
+    "Sound travels as a wave and moves faster through water than through air.",
+    "Light travels at about 300,000 kilometres per second in a vacuum.",
+    "The human heart pumps blood through the body and has four chambers.",
+    "DNA carries the genetic instructions that living organisms use to grow and function.",
+    "An atom is made of protons and neutrons in a nucleus, with electrons around it.",
+    "The Earth orbits the Sun once every 365 days, which is one year.",
+    "The Moon orbits the Earth and causes tides through its gravity.",
+    "Electric current is the flow of electric charge, usually carried by electrons in a wire.",
+    "A triangle has three sides and its interior angles add up to 180 degrees.",
+    "A square has four equal sides and four right angles.",
+    "The Pacific is the largest ocean on Earth, and the Atlantic is the second largest.",
+    "Mount Everest is the tallest mountain above sea level on Earth.",
+    "The Sahara is a large desert in northern Africa.",
+    "Ice is the solid form of water and is less dense than liquid water.",
+    "A mammal is a warm blooded animal that feeds its young with milk.",
+    "Bees make honey and help plants reproduce by moving pollen between flowers.",
+]
+
+GENERAL_FACTS = [
+    "A year has twelve months and a week has seven days.",
+    "There are sixty seconds in a minute and sixty minutes in an hour.",
+    "A leap year has 366 days, with an extra day in February.",
+    "The alphabet has 26 letters and English has five vowels: a, e, i, o and u.",
+    "A dozen means twelve and a score means twenty.",
+    "Shakespeare wrote plays such as Hamlet, Macbeth and Romeo and Juliet.",
+    "The piano has 88 keys and the guitar usually has six strings.",
+    "A sonnet is a poem of fourteen lines.",
+    "The Olympic Games are held every four years.",
+    "The first person to walk on the Moon was Neil Armstrong, in 1969.",
+    "The Great Wall of China is a long series of walls and fortifications in China.",
+    "The Amazon is the largest rainforest on Earth and lies mostly in Brazil.",
+    "Chess is played on a board of 64 squares with sixteen pieces on each side.",
+    "A bicycle has two wheels, a frame, pedals and handlebars.",
+    "Bread is usually made from flour, water, yeast and salt.",
+]
+
+
+def fact_sentences(rng: random.Random) -> Iterator[str]:
+    """Mixed factual prose, several surface forms per fact."""
+    for country, cap in CAPITALS.items():
+        yield f"{cap} is the capital of {country}."
+        if rng.random() < 0.5:
+            yield f"The capital city of {country} is {cap}."
+    for state, cap in STATE_CAPITALS.items():
+        yield f"{cap} is the capital of the US state of {state}."
+    for s in PLANET_FACTS + SCIENCE_FACTS + GENERAL_FACTS:
+        yield s
+
+
+# ---------------------------------------------------------------------------
+# Creative writing
+# ---------------------------------------------------------------------------
+
+STORIES = [
+    """The lighthouse keeper counted the ships the way other people counted sheep. On the night the storm came, he counted fourteen, then fifteen, then one that should not have been there at all. It drifted against the wind, slow and deliberate, and its lantern was green. He wrote the number in his log, closed the book, and climbed the stairs to trim the wick. By morning the sea was flat and grey and there was no wreckage, only a length of rope the colour of a green lantern, coiled neatly on the rocks.""",
+    """Mira found the music box in the attic, wrapped in a coat that smelled of cedar. When she opened it, the tune that came out was one her grandmother used to hum while kneading dough, a melody with a small stumble in the middle, like a dancer who had forgotten a step and decided to invent a new one. She played it seven times. On the eighth, she began to hum along, and the house felt less empty than it had in a year.""",
+    """The cartographer drew coastlines that did not exist, and the sailors who followed them always found land. He never explained this, and they never asked. He worked at a desk by a window, with a cup of tea that went cold beside his elbow, and he drew peninsulas the shape of questions. When he died, his maps were burned by people who feared them, and for a century after that the sea was simply the sea.""",
+    """Every Tuesday the old man brought a chair to the square and sat in it, facing the fountain, and did nothing at all. The children thought he was a statue that had given up. The pigeons thought he was furniture. Only the woman who sold flowers understood: he was waiting for a friend who had promised, forty years ago, to meet him there at noon, and he had decided that being early was the least he could do.""",
+    """The robot in the garden learned about rain by standing in it. It had been told that water fell from the sky, but the sentence had meant nothing until the first drop hit its shoulder and the world turned briefly silver. It recorded the temperature, the weight, the pattern of the sound. Then it did something its designers had not programmed: it stayed outside until the storm ended, just to know what afterwards felt like.""",
+    """There is a library at the bottom of the lake, and the librarians there are patient. They lend out the books that people have lost, the ones that fell from bags and were never found, and they keep a ledger of every reader who ever cried on a page. If you swim down far enough with a question in your mouth, they will hand you the answer, wrapped in oilcloth, and they will not charge you anything except the memory of how you got there.""",
+    """The baker's daughter could taste lies. Sugar for small ones, salt for the cruel ones, and something like burnt toast for the lies people told themselves. She grew up quiet, which everyone mistook for shyness. Then one winter a stranger came to town with a smile like warm bread and a story about a fortune, and she took one bite of his pastry and knew exactly what he was, and she said so, out loud, in front of everyone.""",
+    """On the last day of summer, the boys built a raft out of doors and floated it down the irrigation channel, and for two hours they were explorers on a river with no name. The water was warm and shallow and smelled of cut grass. They argued about which way was north. They agreed that it did not matter. When the raft came apart at the bend, they swam the rest of the way laughing, and walked home with their shoes in their hands.""",
+    """The clockmaker repaired things that could not be repaired and charged nothing for it. People brought him broken watches, broken radios, broken promises written on paper. He would take the object, hold it to his ear, and nod, and then work through the night with a small brass screwdriver and a lamp. In the morning the object would be whole, and he would be a little older, and he would never say which of the two had cost him more.""",
+    """The last train of the night is always empty except for the woman with the red umbrella, who gets on at the third station and gets off at the ninth, and in between she reads a book that has no title on the cover. Once, a boy sat across from her and asked what it was about. She said it was about a boy who asked questions on trains, and he laughed, and then he looked again and she was gone and the umbrella was leaning against the seat, dry, though it had been raining for hours.""",
+    """My grandfather kept a jar of sand from every beach he had ever walked on, labelled in his small careful hand. When he died we found forty one jars and one empty one with a label that said the place he had always meant to go. My mother cried. My aunt said we should throw them out. I took the empty jar home and put it on the windowsill, and some days I think that is the only one that matters.""",
+    """The orchard kept its own accounts. Every autumn it gave us apples and took back a little of our attention, and every winter it stood there like a debtor waiting to be forgiven. My father pruned it with a saw and a kind of reverence, and he told me that a tree is a promise you make to a stranger who will arrive long after you are gone. I was eleven and I thought he was being poetic. Now I prune the same trees and I understand.""",
+]
+
+POEMS = [
+    """The morning comes in pieces,\nfirst the birds, then the blue,\nthen the long slow argument of light\nacross the kitchen floor.""",
+    """Small rain on the window,\nsmall hands on the glass,\nthe world is very large today\nand I am very small.""",
+    """I kept a river in my pocket\nand it leaked the whole way home,\nleaving a wet and shining line\nfrom the door to the telephone.""",
+    """Winter is a patient guest.\nIt does not knock.\nIt sits in the chair you never use\nand waits for you to notice the cold.""",
+]
+
+
+# ---------------------------------------------------------------------------
+# Procedural reasoning
+# ---------------------------------------------------------------------------
+
+NAMES = ["Ada", "Ben", "Cleo", "Dara", "Emil", "Faye", "Gus", "Hana", "Ivo", "Juno",
+         "Kai", "Lena", "Milo", "Nia", "Omar", "Pia", "Quinn", "Rosa", "Sam", "Tara"]
+OBJECTS = ["a red ball", "a blue kite", "a wooden box", "a silver key", "a paper boat",
+           "a green apple", "a small drum", "a brass bell", "a striped scarf", "a glass jar"]
+PLACES = ["the garden", "the kitchen", "the attic", "the market", "the harbour",
+          "the library", "the station", "the orchard"]
+
+
+def arithmetic(rng: random.Random) -> str:
+    kind = rng.choice(["add", "add", "sub", "sub", "mul", "cmp", "seq"])
+    if kind == "add":
+        a, b = rng.randint(0, 99), rng.randint(0, 99)
+        return f"{a} + {b} = {a + b}"
+    if kind == "sub":
+        a = rng.randint(0, 99)
+        b = rng.randint(0, a)
+        return f"{a} - {b} = {a - b}"
+    if kind == "mul":
+        a, b = rng.randint(0, 12), rng.randint(0, 12)
+        return f"{a} * {b} = {a * b}"
+    if kind == "cmp":
+        a, b = rng.randint(0, 200), rng.randint(0, 200)
+        rel = "greater than" if a > b else ("less than" if a < b else "equal to")
+        return f"{a} is {rel} {b}."
+    start, step = rng.randint(0, 20), rng.randint(1, 9)
+    seq = [start + i * step for i in range(5)]
+    return "The sequence " + ", ".join(map(str, seq)) + f" increases by {step} each time."
+
+
+def word_problem(rng: random.Random) -> str:
+    name = rng.choice(NAMES)
+    a, b = rng.randint(2, 30), rng.randint(2, 20)
+    if rng.random() < 0.5:
+        return (f"{name} has {a} marbles and finds {b} more. "
+                f"{name} now has {a + b} marbles, because {a} + {b} = {a + b}.")
+    total = a + b
+    return (f"{name} has {total} stickers and gives {b} away. "
+            f"{name} has {total - b} left, because {total} - {b} = {total - b}.")
+
+
+SYLLOGISM_CHAINS = [
+    ("dogs", "mammals", "animals"),
+    ("roses", "flowers", "plants"),
+    ("Tuesdays", "weekdays", "days"),
+    ("squares", "rectangles", "shapes"),
+    ("sparrows", "birds", "animals"),
+    ("novels", "books", "objects"),
+]
+
+
+def syllogism(rng: random.Random) -> str:
+    a, b, c = rng.choice(SYLLOGISM_CHAINS)
+    if rng.random() < 0.5:
+        return (f"All {a} are {b}. All {b} are {c}. "
+                f"Therefore all {a} are {c}.")
+    name = rng.choice(NAMES)
+    return (f"All {a} are {b}. {name} is a member of {a}. "
+            f"Therefore {name} is one of the {b}.")
+
+
+def logic_puzzle(rng: random.Random) -> str:
+    n1, n2, n3 = rng.sample(NAMES, 3)
+    o1, o2, o3 = rng.sample(OBJECTS, 3)
+    return (f"Question: {n1} has {o1}. {n2} has {o2}. Each child has exactly one "
+            f"object. Which object does {n3} have? Answer: {n3} has {o3}, because "
+            f"the other two objects are already taken.")
+
+
+def narrative(rng: random.Random) -> str:
+    n = rng.choice(NAMES)
+    o = rng.choice(OBJECTS)
+    p = rng.choice(PLACES)
+    s1 = rng.choice([
+        f"{n} walked into {p} carrying {o}.",
+        f"One morning {n} found {o} beside {p}.",
+        f"{n} had been looking for {o} all week.",
+    ])
+    s2 = rng.choice([
+        "It was not what it seemed.",
+        "Nothing had prepared them for what happened next.",
+        "The air smelled of rain and old paper.",
+        "Something moved in the shadows and then was still.",
+    ])
+    s3 = rng.choice([
+        f"{n} decided to keep it a secret.",
+        f"{n} laughed, and the sound filled the whole of {p}.",
+        "By evening the story had changed twice.",
+        f"{n} never went back to {p} again.",
+    ])
+    return f"{s1} {s2} {s3}"
+
+
+# ---------------------------------------------------------------------------
+# Instruction / chat data
+# ---------------------------------------------------------------------------
+
+def qa_pairs(rng: random.Random) -> Iterator[tuple[str, str]]:
+    items = list(CAPITALS.items())
+    rng.shuffle(items)
+    for country, cap in items:
+        yield (f"What is the capital of {country}?", f"The capital of {country} is {cap}.")
+        yield (f"Name the capital city of {country}.", f"{cap}.")
+    for state, cap in rng.sample(list(STATE_CAPITALS.items()), 20):
+        yield (f"What is the capital of {state}?", f"The capital of {state} is {cap}.")
+    for s in SCIENCE_FACTS + GENERAL_FACTS + PLANET_FACTS:
+        # turn "X is Y." into a question about X
+        if " is " in s:
+            subj, rest = s.split(" is ", 1)
+            yield (f"Tell me about {subj.lower()}.", s)
+            yield (f"What do you know about {subj.lower()}?", s)
+
+    for _ in range(400):
+        kind = rng.random()
+        if kind < 0.45:
+            a, b = rng.randint(0, 99), rng.randint(0, 99)
+            op = rng.choice(["+", "-", "*"])
+            if op == "-":
+                a, b = max(a, b), min(a, b)
+            val = a + b if op == "+" else (a - b if op == "-" else a * b)
+            yield (f"What is {a} {op} {b}?", f"{a} {op} {b} = {val}.")
+        elif kind < 0.6:
+            a, b = rng.randint(0, 99), rng.randint(0, 99)
+            yield (f"Which is larger, {a} or {b}?",
+                   f"{max(a, b)} is larger than {min(a, b)}.")
+        elif kind < 0.8:
+            word = rng.choice(["happy", "bright", "quiet", "ancient", "gentle", "stormy"])
+            yield (f"Write a short sentence using the word {word}.",
+                   narrative(rng).replace("It was", f"It was {word} and"))
+        else:
+            yield ("Write a short story about a lost object.",
+                   rng.choice(STORIES))
+
+
+def chat_pairs(rng: random.Random) -> Iterator[tuple[str, str]]:
+    """Multi-turn style conversations, so the model learns dialogue shape."""
+    n = rng.choice(NAMES)
+    yield (f"Hi, my name is {n}.", f"Hello {n}. How can I help you today?")
+    yield ("Can you explain what a particle is?",
+           "A particle is a small piece of matter. In physics, particles are the "
+           "basic units that make up atoms, such as electrons and protons.")
+    yield ("Why is the sky blue?",
+           "Sunlight contains many colours. Air scatters blue light more than red "
+           "light, so blue reaches your eyes from every direction in the sky.")
+    yield ("Help me remember that I like tea, not coffee.",
+           "I will remember that you prefer tea. You can remind me at any time.")
+    yield ("What did I say I prefer to drink?",
+           "You said you prefer tea, not coffee.")
+    yield ("Tell me a joke.",
+           "Why did the bicycle fall over? Because it was two tired.")
+    yield ("Explain addition like I am five.",
+           "Addition means putting groups together. If you have two apples and "
+           "then get three more, you have five apples, because 2 + 3 = 5.")
+    yield ("What is the difference between a fact and an opinion?",
+           "A fact can be checked and is the same for everyone. An opinion is what "
+           "someone thinks or feels, and it can differ between people.")
+
+
+# ---------------------------------------------------------------------------
+# Public domain prose
+# ---------------------------------------------------------------------------
+
+GUTENBERG = {
+    "alice": "https://www.gutenberg.org/files/11/11-0.txt",
+    "frankenstein": "https://www.gutenberg.org/files/84/84-0.txt",
+    "pride": "https://www.gutenberg.org/files/1342/1342-0.txt",
+    "sherlock": "https://www.gutenberg.org/files/1661/1661-0.txt",
+    "time_machine": "https://www.gutenberg.org/files/35/35-0.txt",
+    "dorian": "https://www.gutenberg.org/files/174/174-0.txt",
+}
+
+
+def fetch_gutenberg(cache_dir: Path, timeout: int = 25) -> list[str]:
+    """Best-effort download of public-domain novels. Never raises."""
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    out: list[str] = []
+    for name, url in GUTENBERG.items():
+        path = cache_dir / f"{name}.txt"
+        try:
+            if path.exists() and path.stat().st_size > 10_000:
+                out.append(path.read_text(errors="ignore"))
+                continue
+            req = urllib.request.Request(url, headers={"User-Agent": "atlas-1-research/1.0"})
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                raw = resp.read().decode("utf-8", errors="ignore")
+            if len(raw) < 10_000:
+                continue
+            path.write_text(raw)
+            out.append(raw)
+        except Exception:
+            continue
+    return out
