@@ -75,9 +75,9 @@ jobs:
 
       - name: Train
         env:
-          MINUTES: ${{ github.event.inputs.minutes || '60' }}
-          PLAN: ${{ github.event.inputs.plan || 'pretrain:0.65,sft:0.25,finetune:0.10' }}
-          WORKERS: ${{ github.event.inputs.workers || '4' }}
+          MINUTES: ${{ inputs.minutes || '180' }}
+          PLAN: ${{ inputs.plan || 'pretrain:0.65,sft:0.25,finetune:0.10' }}
+          WORKERS: ${{ inputs.workers || '10' }}
         run: |
           CORES=$(nproc)
           if [ "$WORKERS" -gt "$CORES" ]; then
@@ -129,8 +129,8 @@ jobs:
           rm -rf docs/model docs/eval
           if [ -d /tmp/keep/model ]; then cp -r /tmp/keep/model docs/model; fi
           if [ -d /tmp/keep/eval ]; then cp -r /tmp/keep/eval docs/eval; fi
-          git add -A docs/model
-          if [ -d docs/eval ]; then git add -A docs/eval; fi
+          git add -Af docs/model
+          if [ -d docs/eval ]; then git add -Af docs/eval; fi
           if git diff --cached --quiet; then
             echo "no weight changes"
             exit 0
