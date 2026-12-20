@@ -103,15 +103,26 @@ dynamics; stochasticity enters only at the readout.
 
 ## 6. Readout
 
-The final position of the last particle is normalised and projected onto the vocabulary,
-with the shape vector contributing a low-rank term and the mass contributing a scalar bias:
+The final position of the last particle is normalised and compared against every particle
+embedding, the mass contributes a scalar bias over the vocabulary, and a low-rank channel
+scores how the particle relates to the particle immediately before it:
 
 \[
-\ell \;=\; W_{\text{out}}\, z_L \;+\; W_{\text{shape}}\, a_L \;+\; c\,\sigma(s_L)
+\ell_v \;=\; \frac{z_L \cdot e_v}{\sqrt{d}} \;+\; \sigma(s_L)\,c_v
+\;+\; \sum_{k=1}^{r} \big(A_k\,z_L\big)\big(B_k\,e_{v-1}\big)\,C_{kv}
 \]
 
-The untied output projection matters: what a particle *is* and what it *predicts* are
-different quantities, and tying them would force them to share a basis.
+Here \(e_{v-1}\) is the embedding of the token that preceded this position, and
+\(A, B \in \mathbb{R}^{d \times r}\), \(C \in \mathbb{R}^{r \times V}\) with \(r = 24\).
+That last term is the multi-token relation channel: it lets the field express facts that
+depend on a pair of adjacent particles rather than on the current one alone, and it does so
+in \(O(V r)\) work instead of the \(O(V r d)\) a full bilinear form would need. Without it the
+only multi-token structure available was whatever the windowed dynamics could encode by
+mixing positions.
+
+The output embedding is shared with the input embedding, so a particle's identity and its
+prediction come from the same geometry; the mass bias stays untied so that "how likely this
+particle is to keep coming up" is a separate quantity from "what it means".
 
 ## 7. Objectives
 

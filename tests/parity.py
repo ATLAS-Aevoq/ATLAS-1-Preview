@@ -9,6 +9,8 @@ runs `tests/parity_run.js` under node and fails if the two disagree.
 from __future__ import annotations
 
 import json
+import math
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -44,6 +46,15 @@ def main() -> int:
     cfg = build_config("smoke")
     cfg.vocab_size = tok.vocab_size
     model = AtlasModel(cfg)
+    # the relation channel starts near zero, which would hide any disagreement
+    # with the JS engine; scale it up so the parity check actually bites
+    boost = float(os.environ.get("PARITY_PAIR_STD", "0.25"))
+    if boost:
+        with torch.no_grad():
+            r = cfg.pair_rank
+            model.pair_a.normal_(std=boost)
+            model.pair_b.normal_(std=boost)
+            model.pair_c.normal_(std=boost / math.sqrt(r))
     model.eval()
 
     text = "Paris is the capital of France. 12 + 30 = 42."

@@ -136,6 +136,10 @@ jobs:
         with:
           name: ckpt-pretrain
           path: prev
+      - name: Confirm pretrained weights arrived
+        run: |
+          test -f prev/runs/main/ckpt_pretrain.pt || { echo "no pretrained checkpoint to continue from"; exit 1; }
+          du -h prev/runs/main/ckpt_pretrain.pt
       - name: Train sft
         env:
           MINUTES: ${{ inputs.sft_minutes || '180' }}
@@ -192,6 +196,10 @@ jobs:
         with:
           name: ckpt-sft
           path: prev
+      - name: Confirm supervised weights arrived
+        run: |
+          test -f prev/runs/main/ckpt_sft.pt || { echo "no supervised checkpoint to continue from"; exit 1; }
+          du -h prev/runs/main/ckpt_sft.pt
       - name: Train finetune
         env:
           MINUTES: ${{ inputs.finetune_minutes || '60' }}

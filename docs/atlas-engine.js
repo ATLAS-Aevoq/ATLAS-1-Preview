@@ -290,6 +290,10 @@
       };
       this._wbuf = new Float32Array(this.H * (2 * this.W + 1));
       this._kvDone = new Int32Array(this.nLayers);
+      this.ids = new Int32Array(this.maxSeq);
+      const pairRank = (this.cfg && this.cfg.pair_rank) | 0;
+      this._pairA = new Float32Array(pairRank);
+      this._pairB = new Float32Array(pairRank);
       this.n = 0;
     }
 
@@ -596,6 +600,31 @@
         }
         const sp = sigmoid(last.s[pos]);
         for (let v = 0; v < V; v++) logit[v] += sp * t.v_topic[v];
+        // multi-token relation: low-rank bilinear term over the previous particle
+        const R = (this.cfg && this.cfg.pair_rank) | 0;
+        if (R > 0 && t.pair_a && t.pair_b && t.pair_c) {
+          const pa = this._pairA, pb = this._pairB;
+          for (let k = 0; k < R; k++) {
+            let acc = 0;
+            for (let i = 0; i < d; i++) acc += y[i] * t.pair_a[i * R + k];
+            pa[k] = acc;
+          }
+          const prevId = pos > 0 ? this.ids[pos - 1] : 0;
+          const eb = prevId * d;
+          for (let k = 0; k < R; k++) {
+            let acc = 0;
+            for (let i = 0; i < d; i++) acc += t.emb[eb + i] * t.pair_b[i * R + k];
+            pb[k] = acc;
+          }
+          // walk pair_c row by row: the vocabulary axis is contiguous, so this
+          // stays cache-friendly instead of striding V floats per access
+          for (let k = 0; k < R; k++) {
+            const s = pa[k] * pb[k];
+            if (s === 0) continue;
+            const base = k * V;
+            for (let v = 0; v < V; v++) logit[v] += s * t.pair_c[base + v];
+          }
+        }
         out.push({ pos, logit });
       }
       return out;
@@ -612,7 +641,10 @@
       const start = this.n;
       const L = tokens.length;
       if (start + L > this.maxSeq) throw new Error("context overflow");
-      for (let k = 0; k < L; k++) this._ignite(tokens[k], start + k);
+      for (let k = 0; k < L; k++) {
+        this._ignite(tokens[k], start + k);
+        this.ids[start + k] = tokens[k];
+      }
       this.n = start + L;
       const nPos = this.n;
       if (!causal) this._kvDone.fill(0);

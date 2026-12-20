@@ -41,6 +41,9 @@ class AtlasConfig:
     n_heads: int = 4              # interaction channels
     window: int = 16              # local interaction radius (particles each side)
     d_ff: int = 512
+    # low-rank channel that scores how the current particle relates to the
+    # particle before it: an explicit multi-token (pair) relation
+    pair_rank: int = 24
 
     # ---- field memory (conversation carry-over) ---------------------------
     memory_slots: int = 32        # particles carried between turns

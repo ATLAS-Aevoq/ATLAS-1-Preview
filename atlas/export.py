@@ -35,6 +35,9 @@ def iter_tensors(model: AtlasModel) -> Iterable[tuple[str, torch.Tensor]]:
     yield "ln_out", model.ln_out
     yield "ln_out_b", model.ln_out_b
     yield "v_topic", model.v_topic
+    yield "pair_a", model.pair_a
+    yield "pair_b", model.pair_b
+    yield "pair_c", model.pair_c
     for i, blk in enumerate(model.blocks):
         p = f"b{i}."
         yield p + "ln_pre", blk.ln_pre

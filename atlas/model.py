@@ -236,6 +236,12 @@ class AtlasModel(nn.Module):
         self.ln_out = nn.Parameter(torch.ones(d))
         self.ln_out_b = nn.Parameter(torch.zeros(d))
         self.v_topic = nn.Parameter(torch.zeros(cfg.vocab_size))
+        # pair relation: logits gain a low-rank bilinear term over
+        # (read-out particle, embedding of the previous particle)
+        r = cfg.pair_rank
+        self.pair_a = nn.Parameter(torch.empty(d, r))
+        self.pair_b = nn.Parameter(torch.empty(d, r))
+        self.pair_c = nn.Parameter(torch.empty(r, cfg.vocab_size))
         self.blocks = nn.ModuleList([FieldBlock(cfg) for _ in range(cfg.n_blocks)])
         self._init()
 
@@ -247,6 +253,10 @@ class AtlasModel(nn.Module):
         nn.init.normal_(self.w_s, std=0.02)
         nn.init.normal_(self.w_a, std=0.02)
         nn.init.normal_(self.w_g, std=0.02)
+        r = self.cfg.pair_rank
+        nn.init.normal_(self.pair_a, std=0.02)
+        nn.init.normal_(self.pair_b, std=0.02)
+        nn.init.normal_(self.pair_c, std=0.02 / math.sqrt(r))
 
     # -- initial particle cloud ------------------------------------------
     def ignite(self, tokens: torch.Tensor) -> FieldState:
@@ -272,6 +282,12 @@ class AtlasModel(nn.Module):
         y = layer_norm(state.x, self.ln_out, self.ln_out_b)
         sp = torch.sigmoid(state.s)
         logits = (y @ self.emb.t()) / math.sqrt(self.cfg.d_field) + sp.unsqueeze(-1) * self.v_topic
+        # multi-token relation: how this particle pairs with the one before it
+        prev = torch.zeros_like(tokens)
+        prev[:, 1:] = tokens[:, :-1]
+        h_now = y @ self.pair_a
+        h_prev = self.emb[prev] @ self.pair_b
+        logits = logits + (h_now * h_prev) @ self.pair_c
         return {
             "logits": logits,
             "size_logit": state.s,
