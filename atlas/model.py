@@ -312,7 +312,9 @@ def atlas_loss(
     p_denoise: float = 0.35,
 ) -> tuple[torch.Tensor, dict[str, float]]:
     """One training objective: LM / denoising / size / direction / regularisers."""
-    cfg = model.cfg
+    # under DDP the call must go through the wrapper for gradient sync, but the
+    # config lives on the wrapped module
+    cfg = model.module.cfg if hasattr(model, "module") else model.cfg
     B, L1 = tokens.shape
     tokens = tokens[:, : cfg.max_seq + 1]
     weights = weights[:, : cfg.max_seq + 1].float()
