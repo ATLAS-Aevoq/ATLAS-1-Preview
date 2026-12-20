@@ -12,6 +12,9 @@
   let history = []; // [{role, text}]
   let particles = [];
   let lastReplyTokens = null;
+  let stopRequested = false;
+  let currentIds = [];      // token ids of the sequence currently in the field
+  let screen = [];          // last drawn particle positions, for hover inspection
 
   // ------------------------------------------------------------- bootstrapping
   async function boot() {
@@ -87,6 +90,25 @@
     return { art, p, body };
   }
 
+  function addCopyButton(node, getText) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "copy";
+    b.textContent = "copy";
+    b.addEventListener("click", async () => {
+      const text = getText().trim();
+      if (!text) return;
+      try {
+        await navigator.clipboard.writeText(text);
+        b.textContent = "copied";
+      } catch (e) {
+        b.textContent = "copy failed";
+      }
+      setTimeout(() => { b.textContent = "copy"; }, 1400);
+    });
+    node.body.appendChild(b);
+  }
+
   function metaLine(node, text) {
     const d = document.createElement("div");
     d.className = "meta";
@@ -96,6 +118,27 @@
   }
 
   const yieldFrame = () => new Promise((r) => setTimeout(r, 0));
+
+  function setBusy(v) {
+    busy = v;
+    if (v) $("stop").textContent = "Stop";
+    sendEl.disabled = v;
+    $("stop").hidden = !v;
+    inputEl.setAttribute("aria-busy", v ? "true" : "false");
+    document.body.classList.toggle("generating", v);
+  }
+
+  const MODE_HINT = {
+    "<quick>": "quick: one forward pass, answers immediately",
+    "<light>": "light: a short pass, minimal internal reasoning",
+    "<moderate>": "moderate: the field decides how much to deliberate",
+    "<high>": "high: writes a reasoning trace before the answer",
+    "<max>": "max: longest reasoning trace before the answer",
+  };
+
+  function syncModeHint() {
+    $("modeHint").textContent = MODE_HINT[$("mode").value] || MODE_HINT["<moderate>"];
+  }
 
   function buildPrompt(userText, think) {
     const tok = engine.tok;
@@ -111,13 +154,14 @@
     if (think) ids.push(tok.specials[" thinking"]);
     const limit = Math.min(engine.maxSeq - 8, 176);
     if (ids.length > limit) ids = [tok.bos].concat(ids.slice(ids.length - limit + 1));
+    currentIds = ids.slice();
     return ids;
   }
 
   // -------------------------------------------------------------- generation
   async function respond(userText) {
-    busy = true;
-    sendEl.disabled = true;
+    setBusy(true);
+    stopRequested = false;
     const t0 = performance.now();
     const modeValue = $("mode").value;
     const deep = modeValue === "<high>" || modeValue === "<max>";
@@ -140,8 +184,7 @@
     } catch (e) {
       node.p.textContent = "The conversation no longer fits in the field. Press “clear field” to start again.";
       caret.remove();
-      busy = false;
-      sendEl.disabled = false;
+      setBusy(false);
       return;
     }
 
@@ -149,10 +192,12 @@
     const produced = [];
     let stopped = false;
     for (let i = 0; i < maxNew; i++) {
+      if (stopRequested) { stopped = true; break; }
       if (!out.length) break;
       const id = engine._sample(out[0].logit, temperature, 40, rng);
       produced.push(id);
       seq.push(id);
+      currentIds = seq;
       node.p.textContent = engine.tok.decode(produced);
       logEl.scrollTop = logEl.scrollHeight;
       if (i % 2 === 0) {
@@ -171,7 +216,7 @@
     // ---- bidirectional self-correction ------------------------------------
     let revised = 0;
     let finalIds = produced;
-    if ($("revise").checked && produced.length > 3) {
+    if ($("revise").checked && produced.length > 3 && !stopRequested) {
       const noteEl = metaLine(node, "re-reading the field to repair weak tokens…");
       await yieldFrame();
       const before = produced.slice();
@@ -216,8 +261,9 @@
     history.push({ role: "assistant", text: node.p.textContent });
     particles = engine.snapshot();
     draw();
-    busy = false;
-    sendEl.disabled = false;
+    addCopyButton(node, () => node.p.textContent);
+    setBusy(false);
+    stopRequested = false;
     inputEl.focus();
     void lastReplyTokens;
   }
@@ -267,6 +313,7 @@
     const sy = (y) => H - (pad + (y - minY) * scale + (H - 2 * pad - spanY * scale) / 2);
 
     const total = particles.length;
+    screen = [];
     particles.forEach((p, i) => {
       const x = sx(p.x), y = sy(p.y);
       const size = Math.max(0.12, Math.min(1, p.size));
@@ -285,6 +332,8 @@
         ctx.arc(x, y, r + 4 * DPR, 0, Math.PI * 2);
         ctx.stroke();
       }
+
+      screen.push({ x, y, r, pos: p.pos, size, shape: p.shape, gate: p.gate });
 
       const dl = Math.hypot(p.ux, p.uy);
       if (dl > 1e-6) {
@@ -307,6 +356,38 @@
     $("stSize").textContent = meanSize.toFixed(3);
     $("stGate").textContent = (meanGate * 100).toFixed(0) + "%";
     $("stCtx").textContent = engine ? engine.n + "/" + engine.maxSeq : "–";
+  }
+
+  // ------------------------------------------------------- particle inspector
+  function inspect(ev) {
+    const box = $("inspector");
+    if (!screen.length || !currentIds.length) { box.hidden = true; return; }
+    const rect = canvas.getBoundingClientRect();
+    const mx = (ev.clientX - rect.left) * DPR;
+    const my = (ev.clientY - rect.top) * DPR;
+    let best = null, bestD = Infinity;
+    for (const s of screen) {
+      const d = Math.hypot(s.x - mx, s.y - my);
+      if (d < s.r + 8 * DPR && d < bestD) { bestD = d; best = s; }
+    }
+    if (!best) { box.hidden = true; canvas.style.cursor = "default"; return; }
+    const id = currentIds[best.pos];
+    canvas.style.cursor = "crosshair";
+    let text = id === undefined ? "?" : engine.tok.decode([id]);
+    if (id !== undefined && engine.tok.isSpecial(id)) {
+      const name = Object.keys(engine.tok.specials).find((k) => engine.tok.specials[k] === id);
+      text = name ? "⟨" + name.replace(/[<>]/g, "") + "⟩" : text;
+    }
+    if (!text || !text.trim()) text = "␣";
+    $("inspToken").textContent = text.trim().length > 18 ? text.trim().slice(0, 18) + "…" : text.trim();
+    $("inspMetrics").textContent =
+      `pos ${best.pos} · size ${best.size.toFixed(2)} · shape ${best.shape.toFixed(2)} · gate ${(best.gate * 100).toFixed(0)}%`;
+    box.hidden = false;
+  }
+
+  function clearInspect() {
+    $("inspector").hidden = true;
+    canvas.style.cursor = "default";
   }
 
   // ---------------------------------------------------------------- controls
@@ -333,6 +414,13 @@
   document.querySelectorAll("#suggest button").forEach((b) => {
     b.addEventListener("click", () => { inputEl.value = b.dataset.q; submit(); });
   });
+  canvas.addEventListener("mousemove", inspect);
+  canvas.addEventListener("mouseleave", clearInspect);
+  $("stop").addEventListener("click", () => { stopRequested = true; $("stop").textContent = "stopping…"; });
+  $("mode").addEventListener("change", syncModeHint);
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && busy) { stopRequested = true; }
+  });
   $("temp").addEventListener("input", (e) => { $("tempv").textContent = Number(e.target.value).toFixed(2); });
   $("len").addEventListener("input", (e) => { $("lenv").textContent = e.target.value; });
   $("reset").addEventListener("click", () => {
@@ -351,6 +439,7 @@
   });
 
   window.addEventListener("resize", resize);
+  syncModeHint();
   resize();
   boot();
 })();
