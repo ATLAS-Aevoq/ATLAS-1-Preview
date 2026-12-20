@@ -181,6 +181,7 @@ def main() -> None:
         model.train()
         step = start_step
         t_stage = time.time()
+        stage_tokens = tokens_seen
         budget = stage_minutes * 60
         last_ckpt = time.time()
         last_export = 0.0
@@ -235,7 +236,7 @@ def main() -> None:
                 rec = {"t": round(time.time() - t_start, 1), "stage": stage, "step": step,
                        "lr": round(lr, 6), "lrm": round(lr_mult, 3), "gn": round(ema_gnorm or 0, 3),
                        "tok": int(tokens_seen), **{k: round(v, 4) for k, v in stats.items()},
-                       "tok_s": round(tokens_seen / max(elapsed, 1e-6))}
+                       "tok_s": round(max(tokens_seen - stage_tokens, 0) / max(elapsed, 1e-6))}
                 run_metrics.append(rec)
                 if is_main():
                     log(json.dumps(rec))
