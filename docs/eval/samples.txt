@@ -1,19 +1,19 @@
-checkpoint: ckpt_finetune.pt step=733 tokens=1840120
+checkpoint: ckpt_finetune.pt step=480 tokens=1973760
 
 PROMPT  <bos><user>What is the capital of France?<end><assistant><quick>
-REPLY   
+REPLY   After startA that trees effect Soach question
 
 PROMPT  <bos><user>What is 17 + 25 + 8?<end><assistant><high>
-REPLY   
+REPLY   .un = you v leaves simply of then recall that it is US
 
 PROMPT  <bos><user>Which is larger, 6 * 7 or 5 + 36?<end><assistant><max>
-REPLY   object.� are a because = I by already. to that the and a of . and.. not the I and  with one object a a the., the more = +.chard had I has + the more
+REPLY   What in about rings is that plants = salt side.Every rect fact B drives does
 
 PROMPT  <bos><user>Mia has 12 apples, buys 8 more, then gives 5 away. How many does Mia have now?<end><assistant><high>
-REPLY   .
+REPLY   AYes re
 
 PROMPT  <bos><user>Write a short poem about the ocean.<end><assistant><light>
-REPLY   .,. sunlight the I has
+REPLY   a - 19 = 52. Then 60 = 628.1410.
 
 PROMPT  <bos><user>Why is the sky blue?<end><assistant><moderate>
-REPLY   that  Every 8 The object,.. ter a he has + = to., +. a had. and a the
+REPLY   The capital of Bam spar plant bake flour again Next, read the whole chain sequence a piston, shifting sunlight, coiled have lightly. Finally, test and to the first sentence.
