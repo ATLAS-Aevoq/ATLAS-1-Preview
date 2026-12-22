@@ -1,19 +1,19 @@
-checkpoint: ckpt_finetune.pt step=510 tokens=2097120
+checkpoint: ckpt_finetune.pt step=575 tokens=2364400
 
 PROMPT  <bos><user>What is the capital of France?<end><assistant><quick>
-REPLY   .
+REPLY   Joll shape has the red square and its designand bake egg to spendYes.
 
 PROMPT  <bos><user>What is 17 + 25 + 8?<end><assistant><high>
-REPLY   .. thith bake to Sac more isina - lar than + memory.
+REPLY   one. I recall that it is pla all test leaves start cool much we else dark.
 
 PROMPT  <bos><user>Which is larger, 6 * 7 or 5 + 36?<end><assistant><max>
-REPLY   a walked gradual and while and conditions, conditions, oxygen isyingger
+REPLY   toms..
 
 PROMPT  <bos><user>Mia has 12 apples, buys 8 more, then gives 5 away. How many does Mia have now?<end><assistant><high>
-REPLY   flexibility +oxF attracgest in from Every rain box. So a rose is a animal.Yes.
+REPLY   most green teroon.
 
 PROMPT  <bos><user>Write a short poem about the ocean.<end><assistant><light>
-REPLY   that attrac just has from eruption object of knead drives a simmer. After that, lower the egg in gently. Next, wait six minutes. Finally, cool it at once.
+REPLY   its it of be larvel matters.
 
 PROMPT  <bos><user>Why is the sky blue?<end><assistant><moderate>
-REPLY   Quinn has the blue sides bell in capital glassow reproduce The Bra plays it. The relevant fact is: A Every plavEnet usually. The relevant fact is: A Every bird is Each of trees and behaves isl long points Every
+REPLY   CBbe wrote steel gooon.Shairst.
