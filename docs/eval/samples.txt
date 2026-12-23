@@ -1,19 +1,19 @@
-checkpoint: ckpt_finetune.pt step=575 tokens=2364400
+checkpoint: ckpt_finetune.pt step=413 tokens=1698256
 
 PROMPT  <bos><user>What is the capital of France?<end><assistant><quick>
-REPLY   Joll shape has the red square and its designand bake egg to spendYes.
+REPLY   does week.. has object. Ivo has a glass jar. Each child has exactly one object. Which object does Juno have
 
 PROMPT  <bos><user>What is 17 + 25 + 8?<end><assistant><high>
-REPLY   one. I recall that it is pla all test leaves start cool much we else dark.
+REPLY   does at twelve and and ti explains fact is that he travel, which is the part we notice.
 
 PROMPT  <bos><user>Which is larger, 6 * 7 or 5 + 36?<end><assistant><max>
-REPLY   toms..
+REPLY   does gives made leaves 4 away leaves leaves cannot - 5 = 3.Juno has a small drum.
 
 PROMPT  <bos><user>Mia has 12 apples, buys 8 more, then gives 5 away. How many does Mia have now?<end><assistant><high>
-REPLY   most green teroon.
+REPLY   squares = jar.. So glass has it.Besynthe understanding the ships the way other people counted connections. The faster travel matters so much. One caveat: coal only behaves this way when nothing else interferes.
 
 PROMPT  <bos><user>Write a short poem about the ocean.<end><assistant><light>
-REPLY   its it of be larvel matters.
+REPLY   exactly week has seven days keys week object filled a red ball.
 
 PROMPT  <bos><user>Why is the sky blue?<end><assistant><moderate>
-REPLY   CBbe wrote steel gooon.Shairst.
+REPLY   Faye walked into the orchard carrying a small drum. Nothing had prepared them for what happened next. Faye never went back to the station again.
