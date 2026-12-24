@@ -1,19 +1,19 @@
-checkpoint: ckpt_finetune.pt step=413 tokens=1698256
+checkpoint: ckpt_finetune.pt step=641 tokens=2635792
 
 PROMPT  <bos><user>What is the capital of France?<end><assistant><quick>
-REPLY   does week.. has object. Ivo has a glass jar. Each child has exactly one object. Which object does Juno have
+REPLY   Question: Sam has a brass bell. Milo has a silver key. Each child has exactly one object. Which object does
 
 PROMPT  <bos><user>What is 17 + 25 + 8?<end><assistant><high>
-REPLY   does at twelve and and ti explains fact is that he travel, which is the part we notice.
+REPLY   is Buzu capital is the tallest mankb insto Lars =.. 30 Celvant fact is: Sun and the battery is Airst objectsy always sides
 
 PROMPT  <bos><user>Which is larger, 6 * 7 or 5 + 36?<end><assistant><max>
-REPLY   does gives made leaves 4 away leaves leaves cannot - 5 = 3.Juno has a small drum.
+REPLY   caveat: A only while behaves caveatant when nothing else interferes.
 
 PROMPT  <bos><user>Mia has 12 apples, buys 8 more, then gives 5 away. How many does Mia have now?<end><assistant><high>
-REPLY   squares = jar.. So glass has it.Besynthe understanding the ships the way other people counted connections. The faster travel matters so much. One caveat: coal only behaves this way when nothing else interferes.
+REPLY   isThe sky is its water nothing by muchger to spend striped
 
 PROMPT  <bos><user>Write a short poem about the ocean.<end><assistant><light>
-REPLY   exactly week has seven days keys week object filled a red ball.
+REPLY   What The object left is a paper boat.Dara has a brass bell.
 
 PROMPT  <bos><user>Why is the sky blue?<end><assistant><moderate>
-REPLY   Faye walked into the orchard carrying a small drum. Nothing had prepared them for what happened next. Faye never went back to the station again.
+REPLY   Nia walked into the attic carrying a small drum. It was our were result. The only object left is a glass jar.Hana has a glass jar.
