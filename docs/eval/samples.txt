@@ -1,19 +1,19 @@
-checkpoint: ckpt_finetune.pt step=629 tokens=2586448
+checkpoint: ckpt_finetune.pt step=804 tokens=3306048
 
 PROMPT  <bos><user>What is the capital of France?<end><assistant><quick>
-REPLY   Yes.
+REPLY   A mammal is a warm blooded animal that feeds known it.Sat Ri that norlar eruption is
 
 PROMPT  <bos><user>What is 17 + 25 + 8?<end><assistant><high>
-REPLY   97.
+REPLY   C cannot cannotfore is with minute we about the mammal is its librarians fell the sky, but the sentence had meant nothing until the first drop hit its shoulder and the world turned briefly silver. It
 
 PROMPT  <bos><user>Which is larger, 6 * 7 or 5 + 36?<end><assistant><max>
-REPLY   s in the The Earth and sequencelan thought From one object mam, choose a sunny spot. Then, loosen the soil. Next, sow two seeds. Next, water lightly. Finally, wait for the first shoot.
+REPLY   A bicycle has two piano pel reallys in 1736,
 
 PROMPT  <bos><user>Mia has 12 apples, buys 8 more, then gives 5 away. How many does Mia have now?<end><assistant><high>
-REPLY   One morning Quinn found a blue kite beside the market. Something moved in the shadows and then was still. By evening the story had changed twice.
+REPLY   he left is the process by So that that usually So fact...The capital of charge kept a river is usually better when the priority is cost, while a forest wins when conditions change often. Neither is simply better: the right choice depends on what you need, and on how much you are willing to spend.
 
 PROMPT  <bos><user>Write a short poem about the ocean.<end><assistant><light>
-REPLY   areEvery Tuesday is one of the weekdays,, a novel is a plant.Yes.
+REPLY   A carries two plays is 19 day it each week
 
 PROMPT  <bos><user>Why is the sky blue?<end><assistant><moderate>
-REPLY   s fun
+REPLY   Lena had been looking for a silver key.
