@@ -1,19 +1,19 @@
-checkpoint: ckpt_finetune.pt step=472 tokens=1940864
+checkpoint: ckpt_finetune.pt step=467 tokens=1920304
 
 PROMPT  <bos><user>What is the capital of France?<end><assistant><quick>
-REPLY   A sonnet is the 40th pla is Mountaina.
+REPLY   fis and anvity of ice and rock.
 
 PROMPT  <bos><user>What is 17 + 25 + 8?<end><assistant><high>
-REPLY   Lena grandfather 4 of 6 = 16.18 + 3 = 24.24.
+REPLY   eruption: 53 is green are you has the gen one walls.
 
 PROMPT  <bos><user>Which is larger, 6 * 7 or 5 + 36?<end><assistant><max>
-REPLY   A bicycle and a city differ mainly in reliability. A bicycle is usually better when the priority is reliability, while a city wins when conditions change often. Neither is simply better: the right choice depends on what you need, and on how much
+REPLY   A sonnet is a poem of waiting of atYes.A do serving made for a square is on rectangle is that the more planet from the Sun and the only planet known to support life.
 
 PROMPT  <bos><user>Mia has 12 apples, buys 8 more, then gives 5 away. How many does Mia have now?<end><assistant><high>
-REPLY   Shakespeare capital from the you bloodar has theountainat make After a gentle apples.
+REPLY   to capital of 44ab 41.
 
 PROMPT  <bos><user>Write a short poem about the ocean.<end><assistant><light>
-REPLY   The Great W Finally m wait of the kitchen year.
+REPLY   fha * After 23 minutes 32u 32.15 + 34.
 
 PROMPT  <bos><user>Why is the sky blue?<end><assistant><moderate>
-REPLY   W hippocampus in the conditions than flowers.The Amazon is the largest oceans with chesiland.
+REPLY   week.
