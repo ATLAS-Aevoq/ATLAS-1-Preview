@@ -1,19 +1,19 @@
-checkpoint: ckpt_finetune.pt step=463 tokens=1903856
+checkpoint: ckpt_finetune.pt step=832 tokens=3421184
 
 PROMPT  <bos><user>What is the capital of France?<end><assistant><quick>
-REPLY   zu is the closest planet to the Sun and the hottest planet, with a thi
+REPLY   guay is the eighth planet from the Sun and the hottest planet, with a thick c
 
 PROMPT  <bos><user>What is 17 + 25 + 8?<end><assistant><high>
-REPLY   larLualb.. The relevant fact is: Venus is the second planet from the Sun and the hottest planet, with a thick carbon di
+REPLY   Emil does the a rock. square plantss. week
 
 PROMPT  <bos><user>Which is larger, 6 * 7 or 5 + 36?<end><assistant><max>
-REPLY   E question because about water, week is famous it was and understanding which is the result never be reliability. The relevant fact is: Ice is the solid form of water and is less dense than liquid
+REPLY   ction.
 
 PROMPT  <bos><user>Mia has 12 apples, buys 8 more, then gives 5 away. How many does Mia have now?<end><assistant><high>
-REPLY   mam causes the other way, the result is consistent, so the answer is 3538.35 apples.
+REPLY   flower, which is where the change becomes visible. The consequence is a changes produced again and again. The consequence is gradual change, and it shapes everything downstream. Put together, the sequence explains why new dialects matters so much.
 
 PROMPT  <bos><user>Write a short poem about the ocean.<end><assistant><light>
-REPLY   kes: Mait that living and its young and two has made the water... p 1323 does seven
+REPLY   The question is about shakes: Everycleying the o andant nothing at flowers.A mammals and Aran52 whenever Iirst the sides of Indi 40 plarow on fourteen.A mammal is a warm blooded animal that feeds its young with m
 
 PROMPT  <bos><user>Why is the sky blue?<end><assistant><moderate>
-REPLY   mammals with 22.
+REPLY   52 - = 25
