@@ -1,24 +1,24 @@
 {
-  "generated": "2026-12-31T13:18:06Z",
+  "generated": "2027-01-01T13:22:21Z",
   "params": 9106061,
   "vocab_size": 8192,
   "checkpoint": "ckpt_finetune.pt",
   "splits": {
     "pretrain": {
-      "val_ce": 5.8265,
-      "val_ppl": 339.18,
-      "next_token_acc": 0.5497,
+      "val_ce": 5.3721,
+      "val_ppl": 215.31,
+      "next_token_acc": 0.5557,
       "blocks": 1545
     },
     "sft": {
-      "val_ce": 4.6764,
-      "val_ppl": 107.38,
-      "next_token_acc": 0.6652,
+      "val_ce": 4.6809,
+      "val_ppl": 107.87,
+      "next_token_acc": 0.6616,
       "blocks": 32
     }
   },
   "stage": "finetune",
-  "step": 832,
-  "tokens_seen": 3421184,
+  "step": 488,
+  "tokens_seen": 2006656,
   "samples_file": "docs/eval/samples.txt"
 }
